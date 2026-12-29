@@ -25,6 +25,8 @@
       --primary: #0f766e;
       --primary-hover: #0d625b;
       --primary-fg: #ffffff;
+      --primary-soft: rgba(15, 118, 110, 0.12);
+      --primary-border: rgba(15, 118, 110, 0.28);
       --gold: #d97706;
       --secondary: #e2eaed;
       --secondary-fg: #1e293b;
@@ -47,6 +49,8 @@
       --primary: #14b8a6;
       --primary-hover: #2dd4bf;
       --primary-fg: #042f2e;
+      --primary-soft: rgba(20, 184, 166, 0.16);
+      --primary-border: rgba(20, 184, 166, 0.35);
       --gold: #fbbf24;
       --secondary: #1e2d3b;
       --secondary-fg: #e2e8f0;
@@ -58,6 +62,30 @@
       --chart-lux: #f59e0b;
       --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
+    [data-theme="oled"] {
+      --bg: #000000;
+      --surface: #0b0d10;
+      --surface-alt: #12161c;
+      --border: #202630;
+      --border-soft: #181d25;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #14b8a6;
+      --primary-hover: #2dd4bf;
+      --primary-fg: #042f2e;
+      --primary-soft: rgba(20, 184, 166, 0.18);
+      --primary-border: rgba(20, 184, 166, 0.38);
+      --gold: #fbbf24;
+      --secondary: #181e27;
+      --secondary-fg: #e2e8f0;
+      --link: #2dd4bf;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #f87171;
+      --chart-ess: #14b8a6;
+      --chart-lux: #f59e0b;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+    }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -68,11 +96,12 @@
       font-size: 14px;
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
     body.privacy-blur .secret-num { filter: blur(7px); user-select: none; transition: filter 0.15s; }
     body.privacy-blur .secret-num:hover { filter: blur(0); }
     .tabular { font-variant-numeric: tabular-nums; }
-    .container { max-width: 1060px; margin: 0 auto; padding: 14px 12px 84px; display: flex; flex-direction: column; gap: 14px; }
+    .container { max-width: 1060px; margin: 0 auto; padding: 14px 12px 108px; display: flex; flex-direction: column; gap: 14px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
     .subcard { background: var(--surface-alt); border: 1px solid var(--border-soft); border-radius: 12px; padding: 12px; }
 
@@ -131,7 +160,7 @@
     input:focus, select:focus, textarea:focus { border-color: var(--primary); }
     label.field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
 
-    /* Brand & Nav */
+    /* Brand & Bottom Navigation Bar */
     .brand-icon { width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0; display: block; }
     .month-ctrl {
       display: flex; align-items: center; gap: 4px; background: var(--surface-alt);
@@ -141,14 +170,107 @@
     .month-ctrl button:hover { background: var(--secondary); }
     #month-label { width: auto; min-width: 118px; padding: 0 8px; font-weight: 700; font-size: 13px; }
 
-    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-    .tabs::-webkit-scrollbar { display: none; }
-    .tab-btn {
-      white-space: nowrap; padding: 9px 13px; border-radius: 12px; font-size: 13px; font-weight: 700;
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      display: inline-flex; align-items: center; gap: 5px;
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 120;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
     }
-    .tab-btn.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    [data-theme="dark"] .bottom-nav, [data-theme="oled"] .bottom-nav {
+      box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5);
+    }
+    .bottom-nav-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .bottom-nav-inner::-webkit-scrollbar { display: none; }
+    .bottom-nav .tab-btn {
+      flex: 1 0 auto;
+      min-width: 50px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 4px 5px;
+      border-radius: 12px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 700;
+      position: relative;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .bottom-nav .tab-btn .nav-ico { font-size: 19px; line-height: 1.15; }
+    .bottom-nav .tab-btn .nav-lbl { white-space: nowrap; line-height: 1.15; }
+    .bottom-nav .tab-btn.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-color: var(--primary-border);
+    }
+    .bottom-nav .tab-btn.active::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 24px;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+    .nav-badge {
+      position: absolute;
+      top: 2px;
+      inset-inline-start: 4px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+    .nav-badge.badge-warn { background: var(--warning); color: #fff; }
+
+    /* Theme Palette Picker */
+    .palette-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 520px) { .palette-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .palette-card {
+      display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+      border-radius: 12px; border: 2px solid var(--border); background: var(--surface-alt);
+      font-size: 12px; font-weight: 700; color: var(--text); text-align: right;
+      transition: border-color 0.15s, transform 0.12s, background 0.15s;
+    }
+    .palette-card:hover { border-color: var(--primary); }
+    .palette-card.active { border-color: var(--primary); background: var(--primary-soft); }
+    .palette-dot {
+      width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,0.35), 0 1px 4px rgba(0,0,0,0.18);
+    }
+    .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mode-btn {
+      padding: 9px 8px; border-radius: 11px; border: 2px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .mode-btn.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 
     .subtabs { display: inline-flex; gap: 6px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px; padding: 4px; flex-wrap: wrap; }
     .subtab-btn { padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -205,7 +327,7 @@
 
     /* Toast */
     #toast {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 250;
+      position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%); z-index: 250;
       background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 12px;
       font-size: 12px; font-weight: 700; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
     }
@@ -290,7 +412,8 @@
         <button onclick="openInstallModal()" id="btn-install-hdr" class="btn btn-outline" title="تثبيت التطبيق على شاشة الجهاز">📲 تثبيت</button>
         <button onclick="togglePrivacyBlur()" id="btn-privacy" class="btn btn-outline" title="إخفاء أو إظهار المبالغ">👁️</button>
         <button onclick="lockAppNow()" id="btn-lock-now" class="btn btn-outline hidden" title="قفل التطبيق الآن">🔒</button>
-        <button onclick="toggleTheme()" id="btn-theme" class="btn btn-outline" title="تغيير المظهر">🌓</button>
+        <button onclick="openThemeModal()" id="btn-colors" class="btn btn-outline" title="تغيير ألوان التطبيق">🎨</button>
+        <button onclick="toggleTheme()" id="btn-theme" class="btn btn-outline" title="تبديل الوضع الليلي والنهاري">🌓</button>
 
         <button id="btn-health-hdr" onclick="openHealthModal()" class="btn btn-outline">
           <span id="health-dot" style="width:8px;height:8px;border-radius:50%;background:var(--success)"></span>
@@ -323,17 +446,6 @@
         <button onclick="dismissHealthBanner()" class="btn btn-outline">لاحقاً</button>
       </div>
     </div>
-
-    <!-- Navigation Tabs -->
-    <nav id="main-nav" class="tabs" role="tablist">
-      <button data-tab="overview" onclick="switchTab('overview')" class="tab-btn active">📊 الرئيسية</button>
-      <button data-tab="transactions" onclick="switchTab('transactions')" class="tab-btn">🧾 العمليات <span id="tab-tx-count" class="tabular"></span></button>
-      <button data-tab="budgets" onclick="switchTab('budgets')" class="tab-btn">🎯 الميزانيات</button>
-      <button data-tab="compare" onclick="switchTab('compare')" class="tab-btn">📈 المقارنة</button>
-      <button data-tab="finance" onclick="switchTab('finance')" class="tab-btn">💰 التوفير والديون</button>
-      <button data-tab="share" onclick="switchTab('share')" class="tab-btn">👥 المشاركة والموافقات <span id="tab-pending-badge" class="pill pill-warn hidden"></span></button>
-      <button data-tab="settings" onclick="switchTab('settings')" class="tab-btn">🔒 الإعدادات</button>
-    </nav>
 
     <!-- TAB 1: OVERVIEW -->
     <section id="tab-overview" class="col" style="gap:14px">
@@ -795,13 +907,49 @@
         </div>
       </div>
 
+      <!-- App Colors & Appearance Theme Picker -->
+      <div id="settings-theme-card" class="card col">
+        <div class="between wrap">
+          <div>
+            <h2>🎨 ألوان ومظهر التطبيق</h2>
+            <p class="muted">اختر لون التطبيق والمظهر (فاتح، ليلي، أو أسود OLED) — يتغير فوراً وينحفظ بجهازك.</p>
+          </div>
+          <button type="button" onclick="resetColorTheme()" class="btn btn-outline">↺ افتراضي</button>
+        </div>
+
+        <div class="col" style="gap:6px">
+          <label class="field-label" style="margin:0">نمط الإضاءة</label>
+          <div class="mode-grid" data-theme-modes>
+            <button type="button" data-mode="light" onclick="setThemeMode('light')" class="mode-btn">☀️ فاتح</button>
+            <button type="button" data-mode="dark" onclick="setThemeMode('dark')" class="mode-btn">🌙 ليلي</button>
+            <button type="button" data-mode="oled" onclick="setThemeMode('oled')" class="mode-btn">🖤 أسود OLED</button>
+          </div>
+        </div>
+
+        <div class="col" style="gap:6px">
+          <label class="field-label" style="margin:0">ثيمات الألوان الجاهزة</label>
+          <div class="palette-grid" data-palette-grid></div>
+        </div>
+
+        <div class="between wrap subcard">
+          <div class="row">
+            <span style="font-size:16px">🖌️</span>
+            <div>
+              <p style="font-weight:700;font-size:12px">اختيار أي لون مخصص للتطبيق</p>
+              <p class="muted">اختر لونك المفضل لتلوين الأزرار والشريط السفلي والرسوم</p>
+            </div>
+          </div>
+          <input type="color" data-custom-color oninput="setCustomAccentColor(this.value)" value="#0f766e" style="width:48px;height:36px;padding:2px;cursor:pointer" title="لون مخصص للتطبيق" />
+        </div>
+      </div>
+
       <!-- App Branding Customizer (Name & Icon) -->
       <div class="card col">
         <div class="between wrap">
           <div class="row">
             <div id="brand-preview-slot" style="width:48px;height:48px;flex-shrink:0"></div>
             <div>
-              <h2>🎨 تغيير اسم وأيقونة التطبيق</h2>
+              <h2>✨ تغيير اسم وأيقونة التطبيق</h2>
               <p class="muted">خصّص الاسم واللون والأيقونة — تتحدث فوراً داخل التطبيق وبأيقونة الشاشة الرئيسية.</p>
             </div>
           </div>
@@ -895,6 +1043,42 @@
         <div id="months-table" class="grid-3"></div>
       </div>
     </section>
+
+    <!-- Fixed Bottom Navigation Bar -->
+    <nav id="main-nav" class="bottom-nav" role="tablist" aria-label="التنقل الرئيسي">
+      <div class="bottom-nav-inner">
+        <button data-tab="overview" onclick="switchTab('overview')" class="tab-btn active">
+          <span class="nav-ico">🏠</span>
+          <span class="nav-lbl">الرئيسية</span>
+        </button>
+        <button data-tab="transactions" onclick="switchTab('transactions')" class="tab-btn">
+          <span class="nav-ico">🧾</span>
+          <span class="nav-lbl">العمليات</span>
+          <span id="tab-tx-count" class="nav-badge tabular hidden"></span>
+        </button>
+        <button data-tab="budgets" onclick="switchTab('budgets')" class="tab-btn">
+          <span class="nav-ico">🎯</span>
+          <span class="nav-lbl">الميزانية</span>
+        </button>
+        <button data-tab="compare" onclick="switchTab('compare')" class="tab-btn">
+          <span class="nav-ico">📈</span>
+          <span class="nav-lbl">المقارنة</span>
+        </button>
+        <button data-tab="finance" onclick="switchTab('finance')" class="tab-btn">
+          <span class="nav-ico">💰</span>
+          <span class="nav-lbl">التوفير</span>
+        </button>
+        <button data-tab="share" onclick="switchTab('share')" class="tab-btn">
+          <span class="nav-ico">👥</span>
+          <span class="nav-lbl">المشاركة</span>
+          <span id="tab-pending-badge" class="nav-badge badge-warn hidden"></span>
+        </button>
+        <button data-tab="settings" onclick="switchTab('settings')" class="tab-btn">
+          <span class="nav-ico">⚙️</span>
+          <span class="nav-lbl">الإعدادات</span>
+        </button>
+      </div>
+    </nav>
   </div>
 
   <div id="toast" class="hidden"></div>
@@ -1229,6 +1413,41 @@
     </div>
   </div></div>
 
+  <div id="theme-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('theme-modal')"><div class="modal-panel" style="width:min(94vw,460px)">
+    <div class="dialog-body">
+      <div class="between">
+        <h3>🎨 تغيير ألوان ومظهر التطبيق</h3>
+        <button type="button" onclick="closeDialog('theme-modal')" class="btn-ghost">✕</button>
+      </div>
+      <div class="col" style="gap:6px">
+        <label class="field-label" style="margin:0">نمط الإضاءة</label>
+        <div class="mode-grid" data-theme-modes>
+          <button type="button" data-mode="light" onclick="setThemeMode('light')" class="mode-btn">☀️ فاتح</button>
+          <button type="button" data-mode="dark" onclick="setThemeMode('dark')" class="mode-btn">🌙 ليلي</button>
+          <button type="button" data-mode="oled" onclick="setThemeMode('oled')" class="mode-btn">🖤 أسود OLED</button>
+        </div>
+      </div>
+      <div class="col" style="gap:6px">
+        <label class="field-label" style="margin:0">اختر لون التطبيق</label>
+        <div class="palette-grid" data-palette-grid></div>
+      </div>
+      <div class="between wrap subcard">
+        <div class="row">
+          <span style="font-size:16px">🖌️</span>
+          <div>
+            <p style="font-weight:700;font-size:12px">لون مخصص على ذوقك</p>
+            <p class="muted">يتطبق فوراً على كل الأزرار والخلفيات</p>
+          </div>
+        </div>
+        <input type="color" data-custom-color oninput="setCustomAccentColor(this.value)" value="#0f766e" style="width:48px;height:36px;padding:2px;cursor:pointer" title="لون مخصص" />
+      </div>
+      <div class="between">
+        <button type="button" onclick="resetColorTheme()" class="btn btn-outline">↺ افتراضي</button>
+        <button type="button" onclick="closeDialog('theme-modal')" class="btn btn-primary">✓ تم</button>
+      </div>
+    </div>
+  </div></div>
+
   <script>
     // Snapshot clean empty DOM BEFORE any personal data is rendered (used for zero-leak app sharing!)
     const PRISTINE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
@@ -1460,15 +1679,142 @@
     });
     function addQuickAmount(inputId, d) { const i = document.getElementById(inputId); i.value = (Number(i.value) || 0) + d; }
 
-    function initTheme() {
-      const saved = localStorage.getItem(THEME_KEY);
-      const dark = saved ? saved === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    const PALETTE_KEY = "sarfiyati_v3_palette";
+    const CUSTOM_COLOR_KEY = "sarfiyati_v3_custom_color";
+    const APP_PALETTES = [
+      { id: "teal",   name: "زمردي",    swatch: "#0f766e", light: { primary: "#0f766e", hover: "#0d625b", fg: "#ffffff", bg: "#f3f6f7", surface: "#ffffff", alt: "#f8fafb", border: "#dfe7eb", soft: "#ecf1f4", sec: "#e2eaed" }, dark: { primary: "#14b8a6", hover: "#2dd4bf", fg: "#042f2e", bg: "#0b1116", surface: "#121c24", alt: "#17242e", border: "#243544", soft: "#1d2c38", sec: "#1e2d3b" } },
+      { id: "royal",  name: "ملكي أزرق", swatch: "#2563eb", light: { primary: "#2563eb", hover: "#1d4ed8", fg: "#ffffff", bg: "#eef3fb", surface: "#ffffff", alt: "#f5f8ff", border: "#d6e2f5", soft: "#e6eefb", sec: "#dde7f8" }, dark: { primary: "#60a5fa", hover: "#93c5fd", fg: "#0b1a36", bg: "#090f1d", surface: "#111a2e", alt: "#16223b", border: "#243558", soft: "#1c2b48", sec: "#1e2e4f" } },
+      { id: "violet", name: "بنفسجي",    swatch: "#7c3aed", light: { primary: "#7c3aed", hover: "#6d28d9", fg: "#ffffff", bg: "#f4f1fc", surface: "#ffffff", alt: "#faf8ff", border: "#e2daf5", soft: "#eee8fb", sec: "#e7dff8" }, dark: { primary: "#a78bfa", hover: "#c4b5fd", fg: "#1e1038", bg: "#0f0b1a", surface: "#181228", alt: "#211936", border: "#332852", soft: "#292043", sec: "#2d234a" } },
+      { id: "rose",   name: "عنابي",     swatch: "#e11d48", light: { primary: "#e11d48", hover: "#be123c", fg: "#ffffff", bg: "#fcf1f4", surface: "#ffffff", alt: "#fff7f9", border: "#f5d7e0", soft: "#fae8ee", sec: "#f7dce4" }, dark: { primary: "#fb7185", hover: "#fda4af", fg: "#330812", bg: "#170b10", surface: "#24121a", alt: "#2e1722", border: "#472434", soft: "#3b1e2b", sec: "#40202f" } },
+      { id: "amber",  name: "ذهبي دافئ", swatch: "#d97706", light: { primary: "#d97706", hover: "#b45309", fg: "#ffffff", bg: "#fbf7ef", surface: "#ffffff", alt: "#fffcf5", border: "#efe2ca", soft: "#f6eee0", sec: "#f2e5ce" }, dark: { primary: "#fbbf24", hover: "#fcd34d", fg: "#2e1b02", bg: "#141009", surface: "#20190f", alt: "#292014", border: "#423420", soft: "#352919", sec: "#3b2e1c" } },
+      { id: "ocean",  name: "سماوي",     swatch: "#0284c7", light: { primary: "#0284c7", hover: "#0369a1", fg: "#ffffff", bg: "#eef7fc", surface: "#ffffff", alt: "#f5fbff", border: "#d3e8f5", soft: "#e4f2fa", sec: "#daeef9" }, dark: { primary: "#38bdf8", hover: "#7dd3fc", fg: "#062133", bg: "#08121a", surface: "#0f1e2b", alt: "#152838", border: "#223d54", soft: "#1b3246", sec: "#1e364c" } },
+      { id: "forest", name: "أخضر غابات", swatch: "#15803d", light: { primary: "#15803d", hover: "#166534", fg: "#ffffff", bg: "#eff8f2", surface: "#ffffff", alt: "#f6fcf8", border: "#d5ebd9", soft: "#e5f5e9", sec: "#dcefe0" }, dark: { primary: "#4ade80", hover: "#86efac", fg: "#052e16", bg: "#08140d", surface: "#0f2117", alt: "#142b1e", border: "#214530", soft: "#1a3726", sec: "#1d3d2b" } },
+      { id: "slate",  name: "فحمي فخم",  swatch: "#334155", light: { primary: "#334155", hover: "#1e293b", fg: "#ffffff", bg: "#f1f3f6", surface: "#ffffff", alt: "#f8f9fb", border: "#dce1e8", soft: "#eaedf2", sec: "#e2e6ed" }, dark: { primary: "#94a3b8", hover: "#cbd5e1", fg: "#0f172a", bg: "#0d0f13", surface: "#161920", alt: "#1d212b", border: "#2d3340", soft: "#242935", sec: "#272d3a" } }
+    ];
+    let currentThemeMode = "light";
+    let currentPaletteId = "teal";
+    let currentCustomColor = "#0f766e";
+
+    function hexToRgbTuple(hex) {
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "#0f766e");
+      return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [15, 118, 110];
     }
+    function mixHex(hex1, hex2, weight) {
+      const a = hexToRgbTuple(hex1), b = hexToRgbTuple(hex2);
+      const out = a.map((v, i) => Math.round(v * (1 - weight) + b[i] * weight));
+      return "#" + out.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+    }
+    function contrastTextForHex(hex) {
+      const [r, g, b] = hexToRgbTuple(hex);
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 158 ? "#0f172a" : "#ffffff";
+    }
+    function applyColorTheme() {
+      const root = document.documentElement;
+      const mode = ["light", "dark", "oled"].includes(currentThemeMode) ? currentThemeMode : "light";
+      const isDark = mode === "dark" || mode === "oled";
+      root.setAttribute("data-theme", mode);
+
+      let tokens;
+      if (currentPaletteId === "custom") {
+        const base = currentCustomColor || "#0f766e";
+        const prim = isDark ? mixHex(base, "#ffffff", 0.25) : base;
+        const hov = isDark ? mixHex(prim, "#ffffff", 0.18) : mixHex(base, "#000000", 0.16);
+        tokens = {
+          primary: prim, hover: hov, fg: contrastTextForHex(prim),
+          bg: isDark ? (mode === "oled" ? "#000000" : mixHex("#0b0f14", base, 0.10)) : mixHex("#f5f7f9", base, 0.06),
+          surface: isDark ? (mode === "oled" ? "#0b0d10" : mixHex("#121820", base, 0.10)) : "#ffffff",
+          alt: isDark ? (mode === "oled" ? "#12161c" : mixHex("#18212b", base, 0.12)) : mixHex("#ffffff", base, 0.04),
+          border: isDark ? (mode === "oled" ? "#202630" : mixHex("#263342", base, 0.14)) : mixHex("#e2e8f0", base, 0.14),
+          soft: isDark ? (mode === "oled" ? "#181d25" : mixHex("#1e2936", base, 0.12)) : mixHex("#eef2f6", base, 0.08),
+          sec: isDark ? (mode === "oled" ? "#181e27" : mixHex("#202d3b", base, 0.14)) : mixHex("#e6ecf2", base, 0.12)
+        };
+      } else {
+        const pal = APP_PALETTES.find(p => p.id === currentPaletteId) || APP_PALETTES[0];
+        const t = isDark ? pal.dark : pal.light;
+        tokens = mode === "oled"
+          ? { ...t, bg: "#000000", surface: "#0b0d10", alt: "#12161c", border: "#202630", soft: "#181d25", sec: "#181e27" }
+          : t;
+      }
+
+      const [pr, pg, pb] = hexToRgbTuple(tokens.primary);
+      root.style.setProperty("--primary", tokens.primary);
+      root.style.setProperty("--primary-hover", tokens.hover);
+      root.style.setProperty("--primary-fg", tokens.fg);
+      root.style.setProperty("--primary-soft", `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.18" : "0.12"})`);
+      root.style.setProperty("--primary-border", `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.38" : "0.28"})`);
+      root.style.setProperty("--link", tokens.primary);
+      root.style.setProperty("--chart-ess", tokens.primary);
+      root.style.setProperty("--bg", tokens.bg);
+      root.style.setProperty("--surface", tokens.surface);
+      root.style.setProperty("--surface-alt", tokens.alt);
+      root.style.setProperty("--border", tokens.border);
+      root.style.setProperty("--border-soft", tokens.soft);
+      root.style.setProperty("--secondary", tokens.sec);
+
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute("content", isDark ? tokens.surface : tokens.primary);
+      const tBtn = document.getElementById("btn-theme");
+      if (tBtn) tBtn.textContent = mode === "light" ? "🌙" : (mode === "dark" ? "🖤" : "☀️");
+      renderThemePickers();
+    }
+    function renderThemePickers() {
+      document.querySelectorAll("[data-theme-modes] .mode-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.mode === currentThemeMode);
+      });
+      const cardsHtml = APP_PALETTES.map(p => {
+        const active = currentPaletteId === p.id;
+        return `<button type="button" onclick="setThemePalette('${p.id}')" class="palette-card ${active ? "active" : ""}">
+          <span class="palette-dot" style="background:linear-gradient(135deg,${p.swatch},${p.dark.primary})"></span>
+          <span class="truncate">${p.name}</span>
+        </button>`;
+      }).join("");
+      document.querySelectorAll("[data-palette-grid]").forEach(grid => { grid.innerHTML = cardsHtml; });
+      document.querySelectorAll("[data-custom-color]").forEach(inp => { inp.value = currentCustomColor || "#0f766e"; });
+    }
+    function initTheme() {
+      const savedMode = localStorage.getItem(THEME_KEY);
+      const savedPal = localStorage.getItem(PALETTE_KEY);
+      const savedCustom = localStorage.getItem(CUSTOM_COLOR_KEY);
+      if (["light", "dark", "oled"].includes(savedMode)) currentThemeMode = savedMode;
+      else currentThemeMode = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      if (savedPal && (savedPal === "custom" || APP_PALETTES.some(p => p.id === savedPal))) currentPaletteId = savedPal;
+      if (savedCustom && /^#[a-f\d]{6}$/i.test(savedCustom)) currentCustomColor = savedCustom;
+      applyColorTheme();
+    }
+    function setThemeMode(mode) {
+      currentThemeMode = ["light", "dark", "oled"].includes(mode) ? mode : "light";
+      try { localStorage.setItem(THEME_KEY, currentThemeMode); } catch (e) {}
+      applyColorTheme();
+    }
+    function setThemePalette(id) {
+      currentPaletteId = id;
+      const pal = APP_PALETTES.find(p => p.id === id);
+      if (pal) currentCustomColor = pal.swatch;
+      try { localStorage.setItem(PALETTE_KEY, currentPaletteId); localStorage.setItem(CUSTOM_COLOR_KEY, currentCustomColor); } catch (e) {}
+      applyColorTheme();
+      if (pal) showToast(`تم تفعيل لون «${pal.name}» 🎨`);
+    }
+    function setCustomAccentColor(hex) {
+      if (!/^#[a-f\d]{6}$/i.test(hex)) return;
+      currentPaletteId = "custom";
+      currentCustomColor = hex;
+      try { localStorage.setItem(PALETTE_KEY, "custom"); localStorage.setItem(CUSTOM_COLOR_KEY, hex); } catch (e) {}
+      applyColorTheme();
+    }
+    function resetColorTheme() {
+      currentThemeMode = "light";
+      currentPaletteId = "teal";
+      currentCustomColor = "#0f766e";
+      try { localStorage.setItem(THEME_KEY, "light"); localStorage.setItem(PALETTE_KEY, "teal"); localStorage.setItem(CUSTOM_COLOR_KEY, "#0f766e"); } catch (e) {}
+      applyColorTheme();
+      showToast("تمت استعادة الألوان الافتراضية");
+    }
+    function openThemeModal() { renderThemePickers(); openDialog("theme-modal"); }
     function toggleTheme() {
-      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+      const order = ["light", "dark", "oled"];
+      const next = order[(order.indexOf(currentThemeMode) + 1) % order.length];
+      setThemeMode(next);
+      showToast(next === "light" ? "الوضع النهاري ☀️" : (next === "dark" ? "الوضع الليلي 🌙" : "الوضع الأسود الكامل OLED 🖤"));
     }
 
     function normalizeData(raw) {
@@ -1570,6 +1916,7 @@
       });
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
       renderCurrentTab();
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
     function switchFinanceSub(sub) {
       currentFinanceSub = sub;
@@ -1601,7 +1948,9 @@
     function renderAll() {
       document.getElementById("month-label").textContent = formatMonthLabel(currentMonth);
       const m = getMonthRead(currentMonth);
-      document.getElementById("tab-tx-count").textContent = m.transactions.length ? `(${m.transactions.length})` : "";
+      const txBadge = document.getElementById("tab-tx-count");
+      txBadge.textContent = String(m.transactions.length);
+      txBadge.classList.toggle("hidden", m.transactions.length === 0);
 
       const pending = countPendingItems();
       const pBadge = document.getElementById("tab-pending-badge");
@@ -3206,10 +3555,10 @@
     function openCodeGuideModal() { openDialog("code-guide-modal"); }
 
     // Boot
-    initTheme();
     initPrivacyBlur();
     buildAppIconsAndManifest();
     applyBranding();
+    initTheme();
     updatePinUI();
     if (BOOT_MODE === "spouse") switchAppMode("spouse");
     else { switchTab("overview"); renderAll(); }
