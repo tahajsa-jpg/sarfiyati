@@ -304,6 +304,16 @@
     .risk-mid { background: rgba(217, 119, 6, 0.14); color: var(--warning); }
     .risk-skill { background: rgba(124, 58, 237, 0.14); color: #8b5cf6; }
     .invest-cta-card { border: 1.5px solid var(--primary-border); background: linear-gradient(135deg, var(--primary-soft), var(--surface)); }
+    .smart-add-card { border: 1.5px solid var(--primary-border); background: linear-gradient(135deg, var(--primary-soft), var(--surface)); }
+    .smart-preview { background: var(--surface); border: 1px dashed var(--primary-border); border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .ai-panel { border: 1.5px solid var(--primary-border); background: linear-gradient(160deg, var(--primary-soft) 0%, var(--surface) 45%); }
+    .ai-insight { background: var(--surface); border: 1px solid var(--border); border-inline-start: 4px solid var(--primary); border-radius: 11px; padding: 10px 12px; font-size: 12.5px; line-height: 1.55; }
+    .ai-insight.warn { border-inline-start-color: var(--warning); }
+    .ai-insight.err { border-inline-start-color: var(--error); }
+    .ai-insight.ok { border-inline-start-color: var(--success); }
+    .ai-chip { padding: 5px 10px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text); transition: border-color 0.15s, background 0.15s; }
+    .ai-chip:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .ai-answer-box { background: var(--surface); border: 1px solid var(--primary-border); border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.65; }
     .print-only { display: none; }
     @media print {
       body { background: #ffffff !important; color: #0f172a !important; }
@@ -497,6 +507,36 @@
 
     <!-- TAB 1: OVERVIEW -->
     <section id="tab-overview" class="col" style="gap:14px">
+      <!-- Smart Natural-Language Quick Add with Auto-Categorization -->
+      <div class="card smart-add-card col" style="gap:10px">
+        <div class="between wrap">
+          <div class="row min-w-0" style="gap:8px">
+            <span style="font-size:20px">⚡</span>
+            <div class="min-w-0">
+              <h2 style="font-size:14px">إدخال ذكي وتبويب تلقائي</h2>
+              <p class="muted">اكتب المبلغ ومكان الصرف (مثلاً: «25 الف مطعم كباب» أو «15000 بنزين» أو «90 الف مولدة») وهو يبوّبها تلقائياً</p>
+            </div>
+          </div>
+          <span class="pill">🤖 يتعلّم من اختياراتك</span>
+        </div>
+
+        <form onsubmit="submitSmartExpense(event)" class="row wrap" style="gap:8px">
+          <input id="smart-input" type="text" oninput="onSmartInputChange()" placeholder="مثال: 25 الف مسواق • 15000 بنزين محطة • 40 الف صيدلية..." style="flex:1;min-width:200px;font-weight:600" autocomplete="off" />
+          <button type="submit" id="smart-submit-btn" class="btn btn-primary" style="padding:10px 16px;flex-shrink:0">⚡ حفظ وتبويب</button>
+        </form>
+
+        <div id="smart-preview" class="smart-preview hidden">
+          <div class="row wrap min-w-0" style="gap:8px">
+            <span id="smart-prev-badge" class="pill pill-ok"></span>
+            <span id="smart-prev-amount" class="tabular" style="font-weight:800;font-size:13px"></span>
+            <span id="smart-prev-note" class="muted truncate"></span>
+          </div>
+          <div class="row" style="gap:6px">
+            <select id="smart-cat-override" onchange="onSmartCatOverride()" style="width:auto;padding:5px 8px;font-size:11.5px"></select>
+          </div>
+        </div>
+      </div>
+
       <div class="grid-4">
         <div class="card">
           <div class="between">
@@ -1180,9 +1220,56 @@
           <button type="button" onclick="exportReportWord()" class="btn btn-word" style="padding:11px">📘 سحب Word (.doc)</button>
           <button type="button" onclick="exportReportCSV()" class="btn btn-outline" style="padding:11px">📄 ملف CSV خام</button>
         </div>
+
+        <label class="subcard row" style="font-size:12px;cursor:pointer">
+          <input id="rep-include-ai" type="checkbox" checked style="width:auto" />
+          <span>🤖 تضمين تحليل الذكاء الصناعي وتوصيات التوفير داخل ملفات PDF و Excel و Word</span>
+        </label>
       </div>
 
       <div id="report-kpi-grid" class="grid-4"></div>
+
+      <!-- AI Financial Analyst Panel Linked to Reports -->
+      <div id="rep-ai-card" class="card ai-panel col" style="gap:12px">
+        <div class="between wrap">
+          <div class="row min-w-0">
+            <div id="ai-score-ring" style="width:58px;height:58px;flex-shrink:0"></div>
+            <div class="min-w-0">
+              <div class="row wrap" style="gap:6px">
+                <h2>🤖 تحليل الذكاء الصناعي للتقرير</h2>
+                <span id="ai-grade-pill" class="pill pill-ok"></span>
+              </div>
+              <p id="ai-headline" class="muted" style="margin-top:2px"></p>
+            </div>
+          </div>
+          <div class="row wrap" style="gap:6px">
+            <button type="button" onclick="copyReportAiPrompt()" class="btn btn-outline" title="نسخ ملخص التقرير جاهز للّصق في أي محادثة ذكاء صناعي">📋 نسخ برومبت AI</button>
+          </div>
+        </div>
+
+        <div id="ai-insights-list" class="col" style="gap:8px"></div>
+
+        <div class="subcard col" style="gap:8px">
+          <p style="font-weight:800;font-size:13px">🎯 خطة التوفير الذكية المقترحة لك</p>
+          <div id="ai-action-plan" class="col" style="gap:6px"></div>
+        </div>
+
+        <div class="col" style="gap:8px">
+          <p style="font-weight:700;font-size:12.5px">💬 اسأل المحلل الذكي عن تقريرك (محلي 100% بدون إنترنت):</p>
+          <div class="row wrap" style="gap:6px">
+            <button type="button" onclick="askAiReport('وين راح أغلب راتبي؟')" class="ai-chip">وين راح أغلب راتبي؟</button>
+            <button type="button" onclick="askAiReport('شلون أوفر 20% الشهر الجاي؟')" class="ai-chip">شلون أوفر 20%؟</button>
+            <button type="button" onclick="askAiReport('هل وضعي يسمح بالاستثمار؟')" class="ai-chip">هل وضعي يسمح بالاستثمار؟</button>
+            <button type="button" onclick="askAiReport('شنو أكثر أقسام تجاوزت الميزانية؟')" class="ai-chip">الأقسام المتجاوزة</button>
+            <button type="button" onclick="askAiReport('كم تصرف على النثريات بالسنة؟')" class="ai-chip">النثريات السنوية</button>
+          </div>
+          <form onsubmit="submitAiQuestion(event)" class="row wrap" style="gap:6px">
+            <input id="ai-q-input" type="text" placeholder="اكتب سؤالك هنا (مثلاً: شكد صرفت على الأكل؟ أو شلون أقلل مصاريفي؟)" style="flex:1;min-width:180px" />
+            <button type="submit" class="btn btn-primary" style="flex-shrink:0">تحليل ←</button>
+          </form>
+          <div id="ai-answer-box" class="ai-answer-box hidden"></div>
+        </div>
+      </div>
 
       <div class="grid-2">
         <div class="card col">
@@ -1275,8 +1362,15 @@
           <button type="button" onclick="addQuickAmount('tx-amount',100000)">+100 ألف</button>
         </div>
       </div>
+      <div>
+        <div class="between" style="margin-bottom:5px">
+          <label for="tx-note" class="field-label" style="margin:0">مكان الصرف / الوصف (تبويب تلقائي ذكي 🤖)</label>
+          <span id="tx-auto-cat-badge" class="pill pill-ok hidden" style="font-size:11px"></span>
+        </div>
+        <input id="tx-note" type="text" oninput="onTxNoteAutoCategorize()" placeholder="مثال: مسواق سوق جميلة، مطعم كباب، بنزين محطة، صيدلية، مولدة..." autocomplete="off" />
+      </div>
       <div class="grid-2">
-        <div><label for="tx-category" class="field-label">القسم</label><select id="tx-category" onchange="onTxCategoryChange()" required></select></div>
+        <div><label for="tx-category" class="field-label">القسم (يتبّوب تلقائياً)</label><select id="tx-category" onchange="txCategoryManuallyPicked=true; onTxCategoryChange()" required></select></div>
         <div><label for="tx-date" class="field-label">التاريخ</label><input id="tx-date" type="date" required class="tabular" /></div>
       </div>
       <div>
@@ -1286,7 +1380,6 @@
           <label class="radio-chip"><input type="radio" name="tx-type" value="luxury" onchange="updateTxTypeHint()" /><span>كماليات (Luxury)</span></label>
         </div>
       </div>
-      <div><label for="tx-note" class="field-label">ملاحظة (اختياري)</label><input id="tx-note" type="text" placeholder="مثال: مسواق أسبوعي، ايجار البيت..." /></div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('tx-modal')" class="btn btn-outline">إلغاء</button>
         <button type="submit" id="tx-submit-btn" class="btn btn-primary">حفظ العملية</button>
@@ -2783,11 +2876,492 @@
       document.getElementById("rep-tx-table-wrap").innerHTML = r.txs.length
         ? `<table class="report-table"><thead><tr><th>التاريخ</th><th>القسم</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th></tr></thead><tbody>${r.txs.map(t => { const c = getCategory(t.category); return `<tr><td class="tabular">${t.date}</td><td>${c.icon} ${escapeHtml(c.name)}</td><td>${t.type === "essential" ? "أساسي" : "كماليات"}</td><td class="tabular secret-num" style="font-weight:700">${fmtIQD(t.amount)}</td><td>${escapeHtml(t.note || "—")}</td></tr>`; }).join("")}</tbody></table>`
         : `<p class="muted" style="padding:14px;text-align:center">لا توجد عمليات مسجلة في هذه الفترة.</p>`;
+      renderAiReportPanel(r);
     }
+
+    // =========================================================================
+    // SMART IRAQI AUTO-CATEGORIZER & NATURAL-LANGUAGE QUICK ADD
+    // =========================================================================
+    const SMART_DICT_KEY = "sarfiyati_v3_smart_dict";
+    let smartParsedDraft = null;
+    let smartManualCatId = null;
+    let txCategoryManuallyPicked = false;
+
+    const SMART_CATEGORY_RULES = [
+      { id: "food", words: ["مسواق","سوبرماركت","ماركت","بقالة","بقالي","خضار","خضروات","فواكه","فواكة","لحم","قصاب","دجاج","سمك","خبز","فرن","صمون","مخبز","تموين","رز","تمن","زيت","حليب","بيض","جبن","معلبات","جميلة","الشورجة","سوق","كارفور","هايبر","غذاء","مواد غذائية","بطل مي","سكر","طحين","شكر","خيار","طماطة","بطاطا","فطور بيت"] },
+      { id: "bills", words: ["ايجار","إيجار","سكن","شقة","بيت","كهرباء","وطنية","بلدية","انترنت","نت","اشتراك نت","فايبر","ايرثلنك","زين","اسيا","اسياسيل","كورك","رصيد","فاتورة","غاز","قنينة","تنظيف","سباك","كهربائي","صيانة بيت","اثاث","منزل","ماء"] },
+      { id: "transport", words: ["بنزين","بانزين","محطة","وقود","كاز","تاكسي","تكسي","كريم","بلي","اوبر","نقل","كراج","خط","باص","كيا","سفر","تذكرة","طيران","مطار","اجرة","أجرة","توصيل","تكت","طريق"] },
+      { id: "family", words: ["عائلة","عائله","اطفال","أطفال","مدرسة","مدرسه","روضة","جامعة","قسط مدرسة","قرطاسية","كتب","حفاضات","بامبرز","حليب اطفال","العاب","عيدية","زوجة","اولاد","امي","ابوي","اهل","اهلي","ملابس اطفال","مصروف بيت","مصروف اولاد"] },
+      { id: "health", words: ["صيدلية","صيدليه","دواء","ادوية","أدوية","علاج","دكتور","طبيب","عيادة","مستشفى","مختبر","تحليل","اشعة","سونار","اسنان","أسنان","نظارة","عملية","فيتامين","فحص","مراجعة","مضاد","كشفية"] },
+      { id: "debt", words: ["قسط","اقساط","أقساط","دين","ديون","سلفة","سلفه","جمعية","جمعيه","مصرف","قرض","تقسيط","التزام","تسديد","دفع دين","قسط سيارة","قسط بيت","قسط موبايل","ايفاء"] },
+      { id: "dining", words: ["مطعم","كباب","شاورما","كص","فلافل","بيتزا","بركر","برغر","مندي","برياني","دولمة","باجة","مشويات","وجبة","غداء","عشاء","ريوك","فطور","كافيه","كوفي","مقهى","عصير","موطا","ايس كريم","حلويات","بقلاوة","كنافة","كيك","طلبات","توترز","توصيل اكل","مطاعم","تكة","سمك مسكوف","مسكوف"] },
+      { id: "shopping", words: ["تسوق","مول","منصور مول","بغداد مول","زيونة مول","ملابس","قميص","بنطلون","حذاء","احذية","عطر","عطور","ساعة","مكياج","حلاق","صالون","اكسسوارات","موبايل","هاتف","لابتوب","سماعة","شاحن","كفر","هدايا","هدية","اونلاين","امازون","شي ان","شنطة","نظارات","ملابس رياضة"] },
+      { id: "misc", words: ["نثريات","جاي","چاي","شاي","قهوة","جكاير","سكاير","تدخين","فيب","مي بارد","نساتل","جبس","كرزات","خردة","بقشيش","مصروف يومي","متفرقات","شي بسيط","بسكويت","بيبسي","كولا","علك","مكسرات"] },
+      { id: "cat_1797573541816", words: ["سيارة","سياره","فيتر","ميكانيكي","دهن","تبديل دهن","فلتر","بنشر","تاير","اطار","باتري","بطارية","غسل سيارة","غسيل","حدادة","صبغ","كهربائي سيارات","ادوات احتياطية","سبير","فحص سيارة","كراج تصليح","راديتر","بريك","دسك"] },
+      { id: "cat_1797573665122", words: ["مولدة","مولده","امبير","أمبير","امبيرات","ابو المولدة","سحب","اشتراك مولد","ذهبي مولدة"] },
+      { id: "cat_1797573722014", words: ["مساعدة","مساعده","صدقة","صدقه","زكاة","تبرع","خيري","دعم","اعانة","عون","قرض حسن","هبة","اخوي","اختي","محتاج","فقراء","ثواب"] }
+    ];
+
+    function normalizeArabic(str) {
+      return String(str || "")
+        .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+        .replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)])
+        .replace(/[\u064B-\u065F\u0670]/g, "")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/ى/g, "ي")
+        .replace(/گ/g, "ك")
+        .replace(/چ/g, "ج")
+        .toLowerCase()
+        .trim();
+    }
+    function getSmartDict() { try { return JSON.parse(localStorage.getItem(SMART_DICT_KEY) || "{}"); } catch { return {}; } }
+    function learnMerchantCategory(note, catId) {
+      const norm = normalizeArabic(note).replace(/[0-9.,،]+/g, " ").replace(/\s+/g, " ").trim();
+      if (!norm || norm.length < 2 || !catId) return;
+      const dict = getSmartDict();
+      dict[norm] = catId;
+      // Also store significant tokens (>=3 chars) for future partial matching
+      norm.split(" ").filter(w => w.length >= 3 && !["الف","الاف","مليون","دينار","عراقي","في","من","على","عند","ابو","سوق"].includes(w)).slice(0, 3).forEach(tok => {
+        if (!dict["tok:" + tok]) dict["tok:" + tok] = catId;
+      });
+      try { localStorage.setItem(SMART_DICT_KEY, JSON.stringify(dict)); } catch {}
+    }
+
+    function parseSmartExpenseText(raw) {
+      const norm = normalizeArabic(raw);
+      if (!norm) return null;
+      let amount = 0;
+      let rest = raw.trim();
+
+      // Match natural Arabic fraction/word amounts first
+      const wordPatterns = [
+        { re: /(?:ثلاث|3)\s*ارباع\s*مليون/, val: 750000 },
+        { re: /مليون\s*و\s*نص(?:ف)?/, val: 1500000 },
+        { re: /مليون\s*و\s*ربع/, val: 1250000 },
+        { re: /نص(?:ف)?\s*مليون/, val: 500000 },
+        { re: /ربع\s*مليون/, val: 250000 }
+      ];
+      for (const wp of wordPatterns) {
+        if (wp.re.test(norm)) {
+          amount = wp.val;
+          rest = raw.replace(/(?:ثلاث|3)\s*أ?رباع\s*مليون|مليون\s*و\s*نص(?:ف)?|مليون\s*و\s*ربع|نص(?:ف)?\s*مليون|ربع\s*مليون/i, " ").trim();
+          break;
+        }
+      }
+
+      if (!amount) {
+        // Match numbers with optional الف / k / مليون multiplier (strict word boundary so مسواق/مطعم never match م!)
+        const numRe = /(\d+(?:[.,]\d+)?)\s*(?:(مليون|ملايين|الف|الاف|ألف|آلاف|k|م)(?=\s|$|[.,،]))?/i;
+        const m = norm.match(numRe);
+        if (m) {
+          let rawNum = m[1];
+          // Handle comma thousands like 25,000 vs decimal like 1.5
+          let n = /^\d{1,3}(?:,\d{3})+$/.test(rawNum) ? Number(rawNum.replace(/,/g, "")) : Number(rawNum.replace(/,/g, "."));
+          const unit = (m[2] || "").toLowerCase();
+          if (unit === "مليون" || unit === "ملايين" || (unit === "م" && n > 0 && n < 100)) n *= 1000000;
+          else if (unit === "الف" || unit === "الاف" || unit === "ألف" || unit === "آلاف" || unit === "k") n *= 1000;
+          else if (n >= 1 && n <= 150 && /(?:^|\s)\d+(?:\.\d+)?(?:\s|$)/.test(norm)) {
+            // In IQD, typing "25 مطعم" almost always means 25,000 IQD!
+            n *= 1000;
+          }
+          amount = Math.round(n);
+          // Strip matched number + unit expression from display note
+          const rawAscii = raw.replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)]).replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)]);
+          rest = rawAscii.replace(new RegExp(rawNum.replace(".", "\\.") + "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|k|م)(?=\\s|$|[.,،]))?", "i"), " ").replace(/\s+/g, " ").trim();
+        }
+      }
+      rest = rest.replace(/^[-:•،,\s]+|[-:•،,\s]+$/g, "").trim();
+      return { amount, note: rest };
+    }
+
+    function predictCategory(text, amount) {
+      const norm = normalizeArabic(text);
+      const validIds = new Set(state.categories.map(c => c.id));
+      const fallbackCat = state.categories.find(c => c.id === "misc") || state.categories[0];
+      if (!norm) {
+        if (amount > 0 && amount <= state.settings.microLimit && validIds.has("misc")) {
+          return { catId: "misc", confidence: "تقديرية", reason: "مبلغ صغير (نثريات)" };
+        }
+        return { catId: fallbackCat.id, confidence: "تقديرية", reason: "بانتظار كتابة مكان الصرف" };
+      }
+
+      // 1. User's learned dictionary (exact phrase then token)
+      const dict = getSmartDict();
+      const cleanPhrase = norm.replace(/[0-9.,،]+/g, " ").replace(/\s+/g, " ").trim();
+      if (dict[cleanPhrase] && validIds.has(dict[cleanPhrase])) {
+        return { catId: dict[cleanPhrase], confidence: "عالية جداً", reason: "من تعلّمك السابق" };
+      }
+      for (const tok of cleanPhrase.split(" ")) {
+        if (tok.length >= 3 && dict["tok:" + tok] && validIds.has(dict["tok:" + tok])) {
+          return { catId: dict["tok:" + tok], confidence: "عالية", reason: "من تعلّمك السابق" };
+        }
+      }
+
+      // 2. Match against user's own historical transactions
+      for (const m of Object.values(state.months)) {
+        for (const t of (m.transactions || [])) {
+          const tn = normalizeArabic(t.note || "");
+          if (tn.length >= 3 && (cleanPhrase.includes(tn) || tn.includes(cleanPhrase)) && validIds.has(t.category)) {
+            return { catId: t.category, confidence: "عالية", reason: "مطابق لعملية سابقة" };
+          }
+        }
+      }
+
+      // 3. Built-in Iraqi Arabic keyword scoring (multi-word phrases get highest priority) + custom category name matching
+      let bestId = null, bestScore = 0, bestWord = "";
+      for (const rule of SMART_CATEGORY_RULES) {
+        if (!validIds.has(rule.id)) continue;
+        let score = 0, matched = "";
+        for (const kw of rule.words) {
+          const nkw = normalizeArabic(kw);
+          if (cleanPhrase.includes(nkw)) {
+            const wScore = nkw.includes(" ") ? 7 : (nkw.length >= 4 ? 3 : 2);
+            score += wScore;
+            if (!matched || nkw.includes(" ")) matched = kw;
+          }
+        }
+        if (score > bestScore) { bestScore = score; bestId = rule.id; bestWord = matched; }
+      }
+      // Also score custom/all category names (weight 3 per word)
+      for (const c of state.categories) {
+        const cn = normalizeArabic(c.name);
+        let cScore = 0, cWord = "";
+        for (const w of cn.split(" ")) {
+          const stem = w.replace(/^ال/, "");
+          if (stem.length >= 3 && cleanPhrase.includes(stem)) { cScore += 3; if (!cWord) cWord = w; }
+        }
+        if (cScore > bestScore) { bestScore = cScore; bestId = c.id; bestWord = cWord; }
+      }
+      if (bestId) return { catId: bestId, confidence: bestScore >= 3 ? "عالية" : "متوسطة", reason: `كلمة «${bestWord}»` };
+
+      // 5. Fallback based on micro-expense limit
+      if (amount > 0 && amount <= state.settings.microLimit && validIds.has("misc")) {
+        return { catId: "misc", confidence: "تقديرية", reason: "مبلغ نثريات صغير" };
+      }
+      return { catId: fallbackCat.id, confidence: "تقديرية", reason: "تقدير افتراضي — يمكنك تغييره ليتعلّمه" };
+    }
+
+    function populateSmartOverrideSelect(selectedId) {
+      const sel = document.getElementById("smart-cat-override");
+      if (!sel) return;
+      sel.innerHTML = state.categories.map(c => `<option value="${c.id}">${c.icon} ${escapeHtml(c.name)}</option>`).join("");
+      if (selectedId) sel.value = selectedId;
+    }
+    function onSmartInputChange() {
+      const raw = document.getElementById("smart-input").value.trim();
+      const prevEl = document.getElementById("smart-preview");
+      if (!raw) { smartParsedDraft = null; smartManualCatId = null; prevEl.classList.add("hidden"); return; }
+      const parsed = parseSmartExpenseText(raw);
+      if (!parsed || (!parsed.amount && !parsed.note)) { prevEl.classList.add("hidden"); return; }
+      const pred = predictCategory(parsed.note || raw, parsed.amount);
+      const chosenCatId = smartManualCatId || pred.catId;
+      const cat = getCategory(chosenCatId);
+      smartParsedDraft = { amount: parsed.amount, note: parsed.note || cat.name, catId: chosenCatId, type: cat.defaultType, pred };
+      document.getElementById("smart-prev-badge").textContent = `🤖 ${cat.icon} ${cat.name} (${cat.defaultType === "essential" ? "أساسي" : "كماليات"}) • دقة ${pred.confidence}`;
+      document.getElementById("smart-prev-amount").textContent = parsed.amount > 0 ? fmtIQD(parsed.amount) : "أدخل المبلغ...";
+      document.getElementById("smart-prev-note").textContent = parsed.note ? `• «${parsed.note}» (${pred.reason})` : `• (${pred.reason})`;
+      populateSmartOverrideSelect(chosenCatId);
+      prevEl.classList.remove("hidden");
+    }
+    function onSmartCatOverride() {
+      const sel = document.getElementById("smart-cat-override");
+      if (!sel) return;
+      smartManualCatId = sel.value;
+      onSmartInputChange();
+    }
+    function submitSmartExpense(e) {
+      e.preventDefault();
+      if (!smartParsedDraft) onSmartInputChange();
+      if (!smartParsedDraft || !smartParsedDraft.amount || smartParsedDraft.amount <= 0) {
+        showToast("اكتب المبلغ ومكان الصرف مثل: 25 الف مطعم كباب");
+        return;
+      }
+      const cat = getCategory(smartParsedDraft.catId);
+      const today = new Date(), tm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+      const txDate = tm === currentMonth ? today.toISOString().slice(0, 10) : `${currentMonth}-01`;
+      ensureMonthWrite(currentMonth).transactions.push({
+        id: genId("tx"),
+        amount: smartParsedDraft.amount,
+        category: cat.id,
+        type: cat.defaultType,
+        date: txDate,
+        note: smartParsedDraft.note,
+        createdAt: Date.now()
+      });
+      learnMerchantCategory(smartParsedDraft.note, cat.id);
+      saveState();
+      document.getElementById("smart-input").value = "";
+      document.getElementById("smart-preview").classList.add("hidden");
+      smartParsedDraft = null; smartManualCatId = null;
+      renderAll();
+      showToast(`تم الحفظ والتبويب تلقائياً في ${cat.icon} ${cat.name} (${fmtIQD(cat.defaultType ? ensureMonthWrite(currentMonth).transactions.slice(-1)[0].amount : 0)}) ⚡`);
+    }
+    function onTxNoteAutoCategorize() {
+      const note = document.getElementById("tx-note").value.trim();
+      const badge = document.getElementById("tx-auto-cat-badge");
+      if (!note || txCategoryManuallyPicked) { if (badge && !note) badge.classList.add("hidden"); return; }
+      const amt = Number(document.getElementById("tx-amount").value) || 0;
+      const pred = predictCategory(note, amt);
+      if (pred.confidence !== "تقديرية") {
+        const sel = document.getElementById("tx-category");
+        sel.value = pred.catId;
+        onTxCategoryChange();
+        const cat = getCategory(pred.catId);
+        if (badge) { badge.textContent = `🤖 تبويب تلقائي: ${cat.icon} ${cat.name}`; badge.classList.remove("hidden"); }
+      } else if (badge) {
+        badge.classList.add("hidden");
+      }
+    }
+
+    // =========================================================================
+    // AI FINANCIAL ANALYST ENGINE LINKED TO REPORTS
+    // =========================================================================
+    function buildAiReportAnalysis(r) {
+      const microLimit = state.settings.microLimit || 25000;
+      const microTxs = r.txs.filter(t => t.amount <= microLimit);
+      const microSum = microTxs.reduce((s, t) => s + t.amount, 0);
+      const luxPct = r.spent > 0 ? Math.round((r.luxury / r.spent) * 100) : 0;
+      const luxLimit = state.settings.luxuryLimitPct || 25;
+      const overBudget = r.catRows.filter(x => x.budget > 0 && x.spent > x.budget);
+      const totalBudget = r.catRows.reduce((s, x) => s + x.budget, 0);
+
+      // Weighted 0-100 Financial Health Score
+      let score = 50;
+      if (r.income > 0) {
+        if (r.saveRate >= 25) score += 25;
+        else if (r.saveRate >= 15) score += 18;
+        else if (r.saveRate >= 5) score += 8;
+        else if (r.saveRate < 0) score -= 22;
+      } else if (r.spent === 0) {
+        score = 0;
+      }
+      if (r.spent > 0) {
+        if (luxPct <= luxLimit) score += 12;
+        else score -= Math.min(18, Math.round((luxPct - luxLimit) * 0.7));
+        if (overBudget.length === 0) score += 10;
+        else score -= Math.min(15, overBudget.length * 4);
+        const microRatio = microSum / r.spent;
+        if (microRatio <= 0.08) score += 5;
+        else if (microRatio > 0.18) score -= 6;
+      }
+      if (r.income > 0 && r.debtsOwe > 0) {
+        const monthlyDebt = state.debts.filter(d => d.direction === "owe" && d.paid < d.total).reduce((s, d) => s + d.monthly, 0);
+        if (monthlyDebt > r.income * 0.35) score -= 8;
+      }
+      score = r.income === 0 && r.spent === 0 ? 0 : Math.max(12, Math.min(100, Math.round(score)));
+
+      const grade = score === 0 ? { label: "بانتظار البيانات", cls: "pill", color: "var(--muted)" }
+        : score >= 80 ? { label: "ممتاز 🏆", cls: "pill pill-ok", color: "var(--success)" }
+        : score >= 65 ? { label: "جيد جداً 👍", cls: "pill pill-ok", color: "var(--primary)" }
+        : score >= 45 ? { label: "يحتاج تحسين ⚠️", cls: "pill pill-warn", color: "var(--warning)" }
+        : { label: "خطر عجز 🚨", cls: "pill pill-err", color: "var(--error)" };
+
+      const insights = [];
+      const actions = [];
+
+      if (r.income === 0 && r.spent === 0) {
+        return {
+          score: 0, grade,
+          headline: "أضف دخلك وأول عمليات صرف ليبدأ المحلل الذكي بتحليل وضعك المالي وتوليد خطة التوفير.",
+          insights: [{ level: "info", text: "💡 استخدم شريط «الإدخال الذكي» بالرئيسية أو استورد نسختك الاحتياطية لبدء التحليل الفوري." }],
+          actions: ["سجّل دخلك الشهري أولاً من بطاقة الدخل.", "أضف عملياتك اليومية باستخدام الإدخال الذكي وسيقوم المحلل باكتشاف أنماط الصرف تلقائياً."],
+          microSum: 0, luxPct: 0, overBudget: []
+        };
+      }
+
+      // 1. Savings & Cashflow insight
+      if (r.remaining < 0) {
+        insights.push({ level: "err", text: `🚨 <strong>عجز مالي بقيمة ${fmtIQD(Math.abs(r.remaining))}:</strong> صرفك تجاوز دخلك في هذه الفترة. الأولوية القصوى وقف الكماليات ومراجعة الأقسام الأعلى صرفاً فوراً.` });
+      } else if (r.saveRate >= 20) {
+        insights.push({ level: "ok", text: `🏆 <strong>أداء ادخاري ممتاز (${r.saveRate}%):</strong> وفّرت ${fmtIQD(r.remaining)}، وهو أعلى من المعيار الذهبي (20%). يمكنك توجيه جزء منه للاستثمار المدرّ للدخل.` });
+      } else {
+        insights.push({ level: "warn", text: `📊 <strong>نسبة التوفير الحالية ${r.saveRate}% (${fmtIQD(r.remaining)}):</strong> الهدف الموصى به 20% على الأقل (${fmtIQD(Math.round(r.income * 0.2))}) لبناء أمان مالي واستثمار مستمر.` });
+      }
+
+      // 2. Top spending concentration
+      if (r.catRows.length) {
+        const top = r.catRows[0];
+        const second = r.catRows[1];
+        const top2Pct = top.pct + (second ? second.pct : 0);
+        insights.push({ level: top.pct >= 45 ? "warn" : "info", text: `🔎 <strong>أكبر بند صرف:</strong> «${top.cat.icon} ${escapeHtml(top.cat.name)}» استهلك <strong>${fmtIQD(top.spent)} (${top.pct}%)</strong> من إجمالي صرفك${second ? `، يليه «${second.cat.icon} ${escapeHtml(second.cat.name)}» (${second.pct}%) — معاً يشكّلان ${top2Pct}% من مصاريفك` : ""}.` });
+      }
+
+      // 3. Burn rate forecast (when viewing current month)
+      if (currentReportScope === "month" && r.spent > 0) {
+        const [yy, mm] = currentMonth.split("-").map(Number);
+        const daysInM = new Date(yy, mm, 0).getDate();
+        const now = new Date(), isCurM = now.getFullYear() === yy && (now.getMonth() + 1) === mm;
+        const daysElapsed = isCurM ? Math.max(1, now.getDate()) : daysInM;
+        const dailyBurn = r.spent / daysElapsed;
+        const projected = Math.round(dailyBurn * daysInM);
+        if (isCurM && daysElapsed < daysInM) {
+          const willExceed = r.income > 0 && projected > r.income;
+          insights.push({ level: willExceed ? "err" : "info", text: `⏳ <strong>تنبؤ نهاية الشهر:</strong> بمعدل صرفك الحالي (${fmtIQD(dailyBurn)}/يوم)، يُتوقع أن يصل صرفك إلى <strong>${fmtIQD(projected)}</strong> بنهاية الشهر${willExceed ? ` — أي بعجز متوقع ${fmtIQD(projected - r.income)} إذا لم تخفف وتيرة الصرف!` : " وهو ضمن دخلك المتاح ✓."}` });
+        }
+      }
+
+      // 4. Micro-expenses hidden leak (annualized!)
+      if (microSum > 0) {
+        const yearlyMicro = microSum * (currentReportScope === "month" ? 12 : Math.max(1, Math.round(12 / Math.max(1, Object.keys(state.months).filter(k => !isMonthEmpty(state.months[k])).length))));
+        insights.push({ level: microSum > r.spent * 0.12 ? "warn" : "info", text: `☕ <strong>تحليل التسرب الخفي (النثريات الصغيرة):</strong> أنفقت <strong>${fmtIQD(microSum)}</strong> عبر ${microTxs.length} عمليات صغيرة (≤ ${fmtShort(microLimit)}) — على مدار سنة كاملة تعادل تقريباً <strong>${fmtIQD(yearlyMicro)}</strong>!` });
+      }
+
+      // 5. Budget overshoots & Month-over-month anomaly
+      if (overBudget.length) {
+        insights.push({ level: "err", text: `⚠️ <strong>تجاوز الميزانية في ${overBudget.length} أقسام:</strong> ${overBudget.slice(0, 3).map(x => `${x.cat.icon} ${escapeHtml(x.cat.name)} (+${fmtShort(x.spent - x.budget)})`).join(" • ")}.` });
+      }
+      if (currentReportScope === "month") {
+        const prevKey = shiftMonthKey(currentMonth, -1);
+        const pm = state.months[prevKey];
+        if (pm && pm.transactions && pm.transactions.length) {
+          const prevSpent = pm.transactions.reduce((s, t) => s + t.amount, 0);
+          if (prevSpent > 0) {
+            const deltaPct = Math.round(((r.spent - prevSpent) / prevSpent) * 100);
+            insights.push({ level: deltaPct > 15 ? "warn" : "ok", text: `📈 <strong>مقارنة ذكية بالشهر السابق (${formatMonthLabel(prevKey)}):</strong> صرفك ${deltaPct >= 0 ? `ارتفع بنسبة +${deltaPct}%` : `انخفض بنسبة ${Math.abs(deltaPct)}%`} (${deltaPct >= 0 ? "+" : "−"}${fmtIQD(Math.abs(r.spent - prevSpent))}).` });
+          }
+        }
+      }
+
+      // Actionable AI Savings Plan
+      if (r.luxury > 0) {
+        const cutLux = Math.round(r.luxury * 0.2);
+        actions.push(`تقليص الكماليات بنسبة 20% فقط يوفّرلك <strong>${fmtIQD(cutLux)}</strong> شهرياً (<strong>${fmtIQD(cutLux * 12)}</strong> سنوياً).`);
+      }
+      if (microSum > 0) {
+        const cutMicro = Math.round(microSum * 0.3);
+        actions.push(`تحديد سقف يومي للنثريات الصغيرة يوفّر 30% منها = <strong>${fmtIQD(cutMicro)}</strong> شهرياً.`);
+      }
+      if (overBudget.length) {
+        const overTotal = overBudget.reduce((s, x) => s + (x.spent - x.budget), 0);
+        actions.push(`الالتزام بسقف الميزانية في الأقسام المتجاوزة (${overBudget.map(x => x.cat.name).slice(0, 2).join("، ")}) يمنع تسرب <strong>${fmtIQD(overTotal)}</strong>.`);
+      }
+      if (r.remaining > 0) {
+        const investPart = Math.round(r.remaining * 0.5);
+        actions.push(`توجيه 50% من فائضك (<strong>${fmtIQD(investPart)}</strong>) شهرياً إلى أهداف التوفير أو استثمار مدرّ للدخل يبني لك أصولاً بقيمة <strong>${fmtIQD(Math.round(investPart * 12 * 1.05))}</strong> خلال سنة واحدة.`);
+      }
+      if (r.debtsOwe > 0) {
+        actions.push(`تخصيص أي دخل إضافي أو حوافز لتسريع سداد الديون المتبقية (<strong>${fmtIQD(r.debtsOwe)}</strong>) يرفع فائضك الشهري الدائم.`);
+      }
+      if (!actions.length) actions.push("استمر بتسجيل عملياتك اليومية وحدد ميزانية لكل قسم للحصول على خطة توفير دقيقة بالأرقام.");
+
+      const headline = score >= 80
+        ? `وضعك المالي قوي ومنضبط (${score}/100) — فائضك يسمح بتسريع التوفير والاستثمار.`
+        : score >= 60
+        ? `وضعك المالي مستقر (${score}/100) مع فرص واضحة لزيادة التوفير وتقليل التسرب.`
+        : `تنبيه مالي (${score}/100) — هناك ضغط واضح على الدخل أو تجاوز بالميزانية يحتاج مراجعة.`;
+
+      return { score, grade, headline, insights, actions, microSum, luxPct, overBudget, totalBudget };
+    }
+
+    function renderAiReportPanel(r) {
+      const ai = buildAiReportAnalysis(r);
+      const ringEl = document.getElementById("ai-score-ring");
+      const C = 2 * Math.PI * 24, dash = (ai.score / 100) * C;
+      ringEl.innerHTML = `<svg viewBox="0 0 58 58" width="58" height="58"><circle cx="29" cy="29" r="24" fill="none" stroke="var(--secondary)" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="${ai.grade.color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 29 29)"/><text x="29" y="33" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="800">${ai.score}</text></svg>`;
+      const gp = document.getElementById("ai-grade-pill");
+      gp.className = ai.grade.cls; gp.textContent = ai.grade.label;
+      document.getElementById("ai-headline").textContent = ai.headline;
+      document.getElementById("ai-insights-list").innerHTML = ai.insights.map(ins => `<div class="ai-insight ${ins.level}">${ins.text}</div>`).join("");
+      document.getElementById("ai-action-plan").innerHTML = ai.actions.map((a, idx) => `<div class="row" style="align-items:flex-start;gap:8px;font-size:12.5px"><span class="pill" style="flex-shrink:0">${idx + 1}</span><span>${a}</span></div>`).join("");
+    }
+
+    function submitAiQuestion(e) {
+      e.preventDefault();
+      const inp = document.getElementById("ai-q-input");
+      const q = (inp.value || "").trim();
+      if (!q) return;
+      askAiReport(q);
+      inp.value = "";
+    }
+    function askAiReport(question) {
+      const r = buildReportData(currentReportScope);
+      const ai = buildAiReportAnalysis(r);
+      const nq = normalizeArabic(question);
+      const box = document.getElementById("ai-answer-box");
+      let ans = "";
+
+      // Check if user asked about a specific category
+      const matchedCat = r.catRows.find(x => {
+        const cn = normalizeArabic(x.cat.name);
+        return cn.split(" ").some(w => w.length >= 3 && nq.includes(w));
+      }) || (() => {
+        const pred = predictCategory(question, 0);
+        if (pred.confidence !== "تقديرية") return r.catRows.find(x => x.cat.id === pred.catId);
+        return null;
+      })();
+
+      if (nq.includes("استثمار") || nq.includes("استثمر") || nq.includes("مشروع")) {
+        const emTarget = Math.round(r.essential * 3);
+        const ready = (r.goalsSaved + Math.max(0, r.remaining)) >= emTarget && r.remaining > 0;
+        ans = ready
+          ? `💎 <strong>نعم، وضعك مناسب للبدء بالاستثمار!</strong> لديك فائض <strong>${fmtIQD(r.remaining)}</strong> ومدخرات <strong>${fmtIQD(r.goalsSaved)}</strong>. أنصح بتخصيص <strong>${fmtIQD(Math.round(r.remaining * 0.5))}</strong> شهرياً في فرص منخفضة أو متوسطة المخاطرة. <button type="button" onclick="openInvestModal()" class="btn-link">افتح نافذة الاستثمارات ←</button>`
+          : `🛡️ <strong>الأفضل تأمين احتياطي الطوارئ أولاً:</strong> احتياطي 3 أشهر من مصاريفك الأساسية يساوي <strong>${fmtIQD(emTarget)}</strong>. ابدأ بتحويل جزء من فائضك (${fmtIQD(Math.max(0, r.remaining))}) للادخار التدريجي (ذهب أو وديعة آمنة) بالتوازي مع بناء الطوارئ. <button type="button" onclick="openInvestModal()" class="btn-link">شاهد الفرص الآمنة ←</button>`;
+      } else if (nq.includes("اوفر") || nq.includes("توفير") || nq.includes("ادخار") || nq.includes("20") || nq.includes("اقلل")) {
+        const target20 = Math.round(r.income * 0.2);
+        const gap = Math.max(0, target20 - r.remaining);
+        ans = gap === 0
+          ? `🏆 <strong>أنت بالفعل وفّرت ${r.saveRate}% (${fmtIQD(r.remaining)})!</strong> حافظ على نفس الانضباط وحوّل الفائض مباشرة لأهدافك قبل نهاية الشهر.`
+          : `🎯 للوصول إلى توفير 20% (<strong>${fmtIQD(target20)}</strong>) تحتاج تقليص صرفك بـ <strong>${fmtIQD(gap)}</strong> شهرياً:<br>• تقليل الكماليات (<strong>${fmtIQD(r.luxury)}</strong>) بنسبة 25% يوفّر <strong>${fmtIQD(Math.round(r.luxury * 0.25))}</strong>.<br>• تقليل النثريات الصغيرة (<strong>${fmtIQD(ai.microSum)}</strong>) بنسبة 30% يوفّر <strong>${fmtIQD(Math.round(ai.microSum * 0.3))}</strong>.`;
+      } else if (nq.includes("تجاوز") || nq.includes("ميزاني")) {
+        ans = ai.overBudget.length
+          ? `⚠️ <strong>الأقسام المتجاوزة لميزانيتها (${ai.overBudget.length}):</strong><br>` + ai.overBudget.map(x => `• ${x.cat.icon} <strong>${escapeHtml(x.cat.name)}</strong>: صرفت ${fmtIQD(x.spent)} مقابل ميزانية ${fmtIQD(x.budget)} (زيادة <strong>+${fmtIQD(x.spent - x.budget)}</strong>).`).join("<br>")
+          : `✅ <strong>ممتاز!</strong> لا يوجد أي قسم تجاوز ميزانيته المحددة في هذه الفترة.`;
+      } else if (nq.includes("نثري") || nq.includes("صغير")) {
+        ans = `☕ صرفت على النثريات الصغيرة (≤ ${fmtIQD(state.settings.microLimit)}) مبلغ <strong>${fmtIQD(ai.microSum)}</strong> في هذه الفترة، وهو يعادل نحو <strong>${fmtIQD(ai.microSum * 12)}</strong> سنوياً! تقليصها للثلثين يوفّر لك <strong>${fmtIQD(Math.round(ai.microSum * 4))}</strong> بالسنة.`;
+      } else if (nq.includes("وين") || nq.includes("اغلب") || nq.includes("اكثر") || nq.includes("راتب")) {
+        const top3 = r.catRows.slice(0, 3);
+        ans = top3.length
+          ? `🔎 <strong>أعلى 3 أقسام استهلكت دخلك:</strong><br>` + top3.map((x, i) => `${i + 1}. ${x.cat.icon} <strong>${escapeHtml(x.cat.name)}</strong>: ${fmtIQD(x.spent)} (${x.pct}% من الصرف)`).join("<br>") + `<br>المجموع: <strong>${fmtIQD(top3.reduce((s, x) => s + x.spent, 0))}</strong>.`
+          : "لا توجد مصاريف مسجلة بعد في هذه الفترة.";
+      } else if (nq.includes("دين") || nq.includes("ديون") || nq.includes("قسط") || nq.includes("اقساط")) {
+        ans = `💳 إجمالي الديون والأقساط المتبقية عليك: <strong>${fmtIQD(r.debtsOwe)}</strong>، ومستحقاتك عند الآخرين: <strong>${fmtIQD(r.debtsOwed)}</strong>.`;
+      } else if (matchedCat) {
+        ans = `📌 <strong>تحليل قسم ${matchedCat.cat.icon} ${escapeHtml(matchedCat.cat.name)}:</strong><br>صرفت <strong>${fmtIQD(matchedCat.spent)}</strong> (${matchedCat.pct}% من إجمالي الصرف)${matchedCat.budget > 0 ? ` مقابل ميزانية <strong>${fmtIQD(matchedCat.budget)}</strong> (${matchedCat.rem >= 0 ? `متبقي ${fmtIQD(matchedCat.rem)} ✓` : `تجاوز بـ ${fmtIQD(Math.abs(matchedCat.rem))} ⚠️`})` : ""}.`;
+      } else {
+        ans = `🤖 <strong>ملخص سريع لوضعك (${r.scopeLabel}):</strong><br>الدخل: <strong>${fmtIQD(r.income)}</strong> • الصرف: <strong>${fmtIQD(r.spent)}</strong> • المتبقي: <strong>${fmtIQD(r.remaining)}</strong> • درجة الصحة المالية: <strong>${ai.score}/100 (${ai.grade.label})</strong>.`;
+      }
+
+      box.innerHTML = `<div class="between" style="margin-bottom:6px"><span class="pill">🤖 إجابة المحلل الذكي</span><button type="button" onclick="document.getElementById('ai-answer-box').classList.add('hidden')" class="btn-ghost" style="padding:2px 6px">✕</button></div><div>${ans}</div>`;
+      box.classList.remove("hidden");
+    }
+
+    async function copyReportAiPrompt() {
+      const r = buildReportData(currentReportScope);
+      const ai = buildAiReportAnalysis(r);
+      const prompt = [
+        `أنت مستشار مالي شخصي. حلّل تقريري المالي التالي (العملة: دينار عراقي د.ع) واقترح خطة عملية لزيادة التوفير والاستثمار:`,
+        `- الفترة: ${r.scopeLabel}`,
+        `- إجمالي الدخل: ${fmtIQD(r.income)} | إجمالي الصرف: ${fmtIQD(r.spent)} | المتبقي: ${fmtIQD(r.remaining)} (${r.saveRate}%)`,
+        `- أساسي: ${fmtIQD(r.essential)} | كماليات: ${fmtIQD(r.luxury)} (${ai.luxPct}%) | نثريات صغيرة: ${fmtIQD(ai.microSum)}`,
+        `- درجة الصحة المالية: ${ai.score}/100`,
+        `- تفصيل الأقسام:`,
+        ...r.catRows.map(x => `  * ${x.cat.name}: مصروف ${fmtIQD(x.spent)} (${x.pct}%) / ميزانية ${fmtIQD(x.budget)}`),
+        `- إجمالي التوفير بالأهداف: ${fmtIQD(r.goalsSaved)} | الديون المتبقية عليّ: ${fmtIQD(r.debtsOwe)}`
+      ].join("\n");
+      try {
+        await navigator.clipboard.writeText(prompt);
+        showToast("تم نسخ ملخص التقرير كبرومبت للذكاء الصناعي 📋");
+      } catch {
+        showToast("تعذّر النسخ التلقائي — يمكنك استخدام المحلل الذكي المحلي مباشرة");
+      }
+    }
+
     function buildPrintableReportHtml(r) {
       const appName = escapeHtml(state.branding?.name || "صرفياتي");
+      const includeAi = !!document.getElementById("rep-include-ai")?.checked;
+      const ai = includeAi ? buildAiReportAnalysis(r) : null;
       const catRowsHtml = r.catRows.map(x => `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td>${fmtIQD(x.budget)}</td><td><strong>${fmtIQD(x.spent)}</strong></td><td>${fmtIQD(x.rem)}</td><td>${x.pct}%</td></tr>`).join("");
       const txRowsHtml = r.txs.map(t => { const c = getCategory(t.category); return `<tr><td>${t.date}</td><td>${c.icon} ${escapeHtml(c.name)}</td><td>${t.type === "essential" ? "أساسي" : "كماليات"}</td><td><strong>${fmtIQD(t.amount)}</strong></td><td>${escapeHtml(t.note || "—")}</td></tr>`; }).join("");
+      const aiSectionHtml = ai ? `
+        <h2>🤖 تحليل الذكاء الصناعي وخطة التوفير (درجة الصحة المالية: ${ai.score}/100 — ${escapeHtml(ai.grade.label)})</h2>
+        <div style="border:1px solid #0f766e;background:#f0fdfa;padding:10px;border-radius:8px;margin-bottom:10px">
+          <p style="margin:0 0 6px;font-weight:bold;color:#0f766e">${escapeHtml(ai.headline)}</p>
+          <ul style="margin:0 18px 8px 0;padding:0;font-size:11.5px;line-height:1.6">${ai.insights.map(ins => `<li>${ins.text}</li>`).join("")}</ul>
+          <p style="margin:6px 0 4px;font-weight:bold">🎯 خطة العمل المقترحة:</p>
+          <ol style="margin:0 18px 0 0;padding:0;font-size:11.5px;line-height:1.6">${ai.actions.map(a => `<li>${a}</li>`).join("")}</ol>
+        </div>
+      ` : "";
       return `
         <div style="border-bottom:3px solid #0f766e;padding-bottom:10px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
           <div><h1 style="margin:0;color:#0f766e">${appName} — ${escapeHtml(r.title)}</h1><p style="margin:4px 0 0;color:#475569;font-size:12px">تاريخ استخراج التقرير: ${escapeHtml(r.generatedAt)}</p></div>
@@ -2799,6 +3373,7 @@
           <div class="p-kpi"><div style="font-size:11px;color:#64748b">الفائض / المتبقي</div><div style="font-size:15px;font-weight:800;color:${r.remaining >= 0 ? "#059669" : "#dc2626"}">${fmtIQD(r.remaining)}</div></div>
           <div class="p-kpi"><div style="font-size:11px;color:#64748b">نسبة التوفير</div><div style="font-size:15px;font-weight:800">${r.saveRate}%</div></div>
         </div>
+        ${aiSectionHtml}
         <h2>1. ملخص الأساسيات والكماليات والالتزامات</h2>
         <table>
           <thead><tr><th>المصروف الأساسي</th><th>الكماليات</th><th>إجمالي التوفير بالأهداف</th><th>الديون والأقساط عليّ</th><th>مستحقات لي</th></tr></thead>
@@ -3753,6 +4328,9 @@
     function openTxModal(txId) {
       populateCategorySelects();
       const form = document.getElementById("tx-form"); form.reset();
+      txCategoryManuallyPicked = !!txId;
+      const autoBadge = document.getElementById("tx-auto-cat-badge");
+      if (autoBadge) autoBadge.classList.add("hidden");
       document.getElementById("tx-id").value = txId || "";
       document.getElementById("tx-approve-ref").value = "";
       document.getElementById("tx-submit-btn").textContent = "حفظ العملية";
@@ -3791,6 +4369,7 @@
       const note = document.getElementById("tx-note").value.trim();
       if (!amount || !date) return;
       const targetMonth = date.slice(0, 7);
+      if (note) learnMerchantCategory(note, category);
 
       if (approveRef) {
         const [batchId, itemId] = approveRef.split("|");
