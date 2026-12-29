@@ -337,12 +337,13 @@
     #print-report-sheet .p-kpi, #print-preview-body .p-kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; background: #f8fafc; break-inside: avoid; page-break-inside: avoid; }
     #print-report-sheet h1, #print-preview-body h1 { font-size: 18px; margin-bottom: 4px; color: #0f766e; }
     #print-report-sheet h2, #print-preview-body h2 { font-size: 14px; margin: 14px 0 6px; border-bottom: 2px solid #0f766e; padding-bottom: 3px; color: #0f172a; }
+    #print-report-sheet .p-chart-box, #print-preview-body .p-chart-box { margin: 12px 0; break-inside: avoid; page-break-inside: avoid; }
     .print-only { display: none; }
     @media print {
       html, body { overflow: visible !important; height: auto !important; background: #ffffff !important; color: #0f172a !important; }
       #app-shell, #main-nav, #lock-screen, #toast, .modal-overlay { display: none !important; }
-      #print-report-sheet { display: block !important; padding: 0; color: #0f172a; font-family: system-ui, Tahoma, Arial, sans-serif; direction: rtl; }
-      #print-report-sheet tr, #print-report-sheet .p-kpi { break-inside: avoid; page-break-inside: avoid; }
+      #print-report-sheet { display: block !important; padding: 0; color: #0f172a; font-family: system-ui, Tahoma, Arial, sans-serif; direction: rtl; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      #print-report-sheet tr, #print-report-sheet .p-kpi, #print-report-sheet .p-chart-box { break-inside: avoid; page-break-inside: avoid; }
     }
 
     .subtabs { display: inline-flex; gap: 6px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px; padding: 4px; flex-wrap: wrap; }
@@ -468,7 +469,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v3.9</span>
+            <span class="pill">v4.0</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -1326,13 +1327,38 @@
           </div>
         </div>
 
-        <label class="subcard row" style="font-size:12px;cursor:pointer">
-          <input id="rep-include-ai" type="checkbox" checked style="width:auto" />
-          <span>🤖 تضمين تحليل الذكاء الصناعي وتوصيات التوفير في الطباعة والملف المحفوظ</span>
-        </label>
+        <div class="grid-2" style="gap:10px">
+          <div class="subcard col" style="gap:7px">
+            <label class="row" style="font-size:12px;cursor:pointer;font-weight:700">
+              <input id="rep-include-charts" type="checkbox" checked onchange="renderReports()" style="width:auto" />
+              <span>📊 تضمين المخطط البياني الملون في الطباعة والملفات المصدّرة</span>
+            </label>
+            <select id="rep-chart-style" onchange="renderReports()">
+              <option value="both" selected>📊 شامل (دائري للأقسام + أعمدة المقارنة)</option>
+              <option value="donut">🍩 مخطط دائري لتوزيع الأقسام</option>
+              <option value="bars">📶 أعمدة الصرف مقابل الميزانية والدخل</option>
+              <option value="timeline">📈 المسار الزمني للصرف (يومي / شهري)</option>
+            </select>
+          </div>
+          <label class="subcard row" style="font-size:12px;cursor:pointer">
+            <input id="rep-include-ai" type="checkbox" checked style="width:auto" />
+            <span>🤖 تضمين تحليل الذكاء الصناعي وتوصيات التوفير في الطباعة والملف المحفوظ</span>
+          </label>
+        </div>
       </div>
 
       <div id="report-kpi-grid" class="grid-4"></div>
+
+      <div id="rep-charts-card" class="card col" style="gap:10px">
+        <div class="between wrap">
+          <div>
+            <h3>📊 المخطط البياني المرفق مع التقرير</h3>
+            <p class="muted">يُدرج هذا المخطط تلقائياً داخل ملفات PDF وWord وExcel وHTML وعند الطباعة الورقية</p>
+          </div>
+          <button type="button" onclick="downloadReportChartPng()" class="btn btn-outline">🖼️ حفظ المخطط كصورة</button>
+        </div>
+        <div id="rep-chart-preview-wrap" style="width:100%;overflow-x:auto"></div>
+      </div>
 
       <!-- AI Financial Analyst Panel Linked to Reports -->
       <div id="rep-ai-card" class="card ai-panel col" style="gap:12px">
@@ -1936,7 +1962,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v3.9</strong>
+          <strong id="net-modal-version" class="tabular">v4.0</strong>
         </div>
         <div class="between">
           <span class="muted">آخر فحص للتحديثات</span>

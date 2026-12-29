@@ -32,7 +32,7 @@
       [
         "recent-tx-list","tx-list","goals-grid","debts-grid","recurring-list","pending-list",
         "spouse-drafts-list","print-report-sheet","print-preview-body","budget-list",
-        "rep-cat-table-wrap","rep-tx-table-wrap","rep-finance-summary","report-kpi-grid",
+        "rep-cat-table-wrap","rep-tx-table-wrap","rep-finance-summary","report-kpi-grid","rep-chart-preview-wrap",
         "ai-insights-list","ai-action-plan","ai-score-ring","donut-chart","donut-container",
         "donut-legend","daily-chart","weekly-chart","budget-vs-actual-chart","multimonth-chart",
         "months-table","cats-settings-list","kpi-income","kpi-spent","kpi-remaining",
@@ -187,7 +187,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "3.9";
+    const APP_VERSION = "4.0";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -1365,15 +1365,38 @@
       let income = 0, salary = 0, incentive = 0, extra = 0, spent = 0, essential = 0, luxury = 0;
       const catMap = {};
       const txs = [];
+      const monthSeries = [];
       for (const mk of keys) {
         const m = getMonthRead(mk);
+        const mInc = m.salary + m.incentive + m.extra;
+        let mSp = 0;
         salary += m.salary; incentive += m.incentive; extra += m.extra;
-        income += m.salary + m.incentive + m.extra;
+        income += mInc;
         for (const t of m.transactions) {
           spent += t.amount;
+          mSp += t.amount;
           if (t.type === "essential") essential += t.amount; else luxury += t.amount;
           catMap[t.category] = (catMap[t.category] || 0) + t.amount;
           txs.push({ ...t, monthKey: mk });
+        }
+        monthSeries.push({
+          key: mk,
+          label: ARABIC_MONTHS[(Number(mk.split("-")[1]) || 1) - 1].slice(0, 8),
+          income: mInc,
+          spent: mSp
+        });
+      }
+      const dailySeries = [];
+      if (!isAll) {
+        const [yy, mm] = currentMonth.split("-").map(Number);
+        const daysInM = new Date(yy || 2026, mm || 1, 0).getDate();
+        const byDay = {};
+        for (const t of txs) {
+          const d = Number(String(t.date || "").slice(8, 10));
+          if (d >= 1 && d <= daysInM) byDay[d] = (byDay[d] || 0) + t.amount;
+        }
+        for (let d = 1; d <= daysInM; d++) {
+          dailySeries.push({ day: d, label: String(d), spent: byDay[d] || 0 });
         }
       }
       txs.sort((a, b) => (b.date.localeCompare(a.date) || b.createdAt - a.createdAt));
@@ -1387,12 +1410,14 @@
       const debtsOwe = state.debts.filter(d => d.direction === "owe").reduce((s, d) => s + Math.max(0, d.total - d.paid), 0);
       const debtsOwed = state.debts.filter(d => d.direction === "owed").reduce((s, d) => s + Math.max(0, d.total - d.paid), 0);
       return {
+        isAll,
         title: isAll ? `التقرير المالي الشامل (${keys.length} أشهر)` : `التقرير المالي — ${formatMonthLabel(currentMonth)}`,
         scopeLabel: isAll ? `كل الأشهر (${keys.length})` : formatMonthLabel(currentMonth),
         generatedAt: new Date().toLocaleString("ar-IQ"),
         income, salary, incentive, extra, spent, remaining: income - spent,
         saveRate: income > 0 ? Math.round(((income - spent) / income) * 100) : 0,
-        essential, luxury, catRows, txs, goalsSaved, goalsTarget, debtsOwe, debtsOwed
+        essential, luxury, catRows, txs, goalsSaved, goalsTarget, debtsOwe, debtsOwed,
+        monthSeries, dailySeries
       };
     }
     function renderReports() {
@@ -1405,6 +1430,18 @@
         <div class="card"><span class="muted">صافي الفائض / العجز</span><p class="kpi-val tabular secret-num" style="color:${r.remaining >= 0 ? "var(--success)" : "var(--error)"}">${r.remaining >= 0 ? "+" : "−"}${fmtIQD(Math.abs(r.remaining))}</p></div>
         <div class="card"><span class="muted">نسبة التوفير</span><p class="kpi-val tabular" style="color:${r.saveRate >= 15 ? "var(--success)" : "var(--warning)"}">${r.saveRate}%</p><p class="muted">${r.txs.length} عملية مسجلة</p></div>
       `;
+      const chartWrap = document.getElementById("rep-chart-preview-wrap");
+      if (chartWrap && typeof renderReportChartsCanvas === "function") {
+        const includeCharts = !!document.getElementById("rep-include-charts")?.checked;
+        const styleMode = document.getElementById("rep-chart-style")?.value || "both";
+        const warnNote = includeCharts ? "" : `<p class="muted" style="margin-bottom:8px;color:var(--warning);font-weight:700">⚠️ تم إيقاف إرفاق المخطط في التصدير — فعّل خيار تضمين المخطط بالأعلى لإدراجه</p>`;
+        try {
+          const c = renderReportChartsCanvas(r, styleMode);
+          chartWrap.innerHTML = `${warnNote}<img src="${c.toDataURL("image/png")}" alt="المخطط البياني للتقرير" style="width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--border);opacity:${includeCharts ? "1" : "0.55"}" />`;
+        } catch (e) {
+          chartWrap.innerHTML = `<p class="muted">تعذّر عرض المخطط البياني.</p>`;
+        }
+      }
       document.getElementById("rep-cat-table-wrap").innerHTML = r.catRows.length
         ? `<table class="report-table"><thead><tr><th>القسم</th><th>النوع</th><th>الميزانية</th><th>المصروف</th><th>النسبة</th></tr></thead><tbody>${r.catRows.map(x => `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td class="tabular secret-num">${fmtIQD(x.budget)}</td><td class="tabular secret-num" style="font-weight:700;color:${x.budget > 0 && x.spent > x.budget ? "var(--error)" : "inherit"}">${fmtIQD(x.spent)}</td><td class="tabular">${x.pct}%</td></tr>`).join("")}</tbody></table>`
         : `<p class="muted" style="padding:14px;text-align:center">لا توجد بيانات أقسام في هذه الفترة.</p>`;
@@ -2147,10 +2184,38 @@
 
     function buildPrintableReportHtml(r, opts) {
       const includeTxTable = !(opts && opts.includeTxTable === false);
+      const forExcel = !!(opts && opts.forExcel);
       const appName = escapeHtml(state.branding?.name || "صرفياتي");
       const includeAi = !!document.getElementById("rep-include-ai")?.checked;
+      const includeCharts = !!document.getElementById("rep-include-charts")?.checked;
+      const chartStyle = document.getElementById("rep-chart-style")?.value || "both";
       const ai = includeAi ? buildAiReportAnalysis(r) : null;
-      const catRowsHtml = r.catRows.map(x => `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td>${fmtIQD(x.budget)}</td><td><strong>${fmtIQD(x.spent)}</strong></td><td>${fmtIQD(x.rem)}</td><td>${x.pct}%</td></tr>`).join("");
+
+      let chartSectionHtml = "";
+      if (includeCharts && typeof renderReportChartsCanvas === "function") {
+        try {
+          const chartCanvas = renderReportChartsCanvas(r, chartStyle);
+          const chartPngUrl = chartCanvas.toDataURL("image/png");
+          chartSectionHtml = `
+            <div class="p-chart-box">
+              <h2>📊 المخطط البياني المالي</h2>
+              <img src="${chartPngUrl}" width="660" height="249" alt="المخطط البياني المالي" style="width:100%;max-width:660px;height:auto;display:block;margin:0 auto;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff" />
+            </div>
+          `;
+        } catch (e) {}
+      }
+
+      const catRowsHtml = r.catRows.map(x => {
+        const barCell = (forExcel && includeCharts) ? (() => {
+          const blocks = Math.min(10, Math.max(x.spent > 0 ? 1 : 0, Math.round(x.pct / 10)));
+          const barColor = x.budget > 0 && x.spent > x.budget ? "#dc2626" : "#0f766e";
+          return `<td style="font-family:Consolas,monospace;color:${barColor};white-space:nowrap">${"█".repeat(blocks)}${"░".repeat(10 - blocks)} ${x.pct}%</td>`;
+        })() : "";
+        return `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td>${fmtIQD(x.budget)}</td><td><strong>${fmtIQD(x.spent)}</strong></td><td>${fmtIQD(x.rem)}</td><td>${x.pct}%</td>${barCell}</tr>`;
+      }).join("");
+      const catHeadExtra = (forExcel && includeCharts) ? "<th>المؤشر البياني</th>" : "";
+      const catEmptyColspan = (forExcel && includeCharts) ? 7 : 6;
+
       const txRowsHtml = includeTxTable ? r.txs.map(t => { const c = getCategory(t.category); return `<tr><td>${t.date}</td><td>${c.icon} ${escapeHtml(c.name)}</td><td>${t.type === "essential" ? "أساسي" : "كماليات"}</td><td><strong>${fmtIQD(t.amount)}</strong></td><td>${escapeHtml(t.note || "—")}</td></tr>`; }).join("") : "";
       const aiSectionHtml = ai ? `
         <h2>🤖 تحليل الذكاء الصناعي وخطة التوفير (درجة الصحة المالية: ${ai.score}/100 — ${escapeHtml(ai.grade.label)})</h2>
@@ -2176,6 +2241,7 @@
           <div class="p-kpi"><div style="font-size:11px;color:#64748b">الفائض / المتبقي</div><div style="font-size:15px;font-weight:800;color:${r.remaining >= 0 ? "#059669" : "#dc2626"}">${fmtIQD(r.remaining)}</div></div>
           <div class="p-kpi"><div style="font-size:11px;color:#64748b">نسبة التوفير</div><div style="font-size:15px;font-weight:800">${r.saveRate}%</div></div>
         </div>
+        ${chartSectionHtml}
         ${aiSectionHtml}
         <h2>1. ملخص الأساسيات والكماليات والالتزامات</h2>
         <table>
@@ -2183,7 +2249,7 @@
           <tbody><tr><td>${fmtIQD(r.essential)}</td><td>${fmtIQD(r.luxury)}</td><td>${fmtIQD(r.goalsSaved)}</td><td>${fmtIQD(r.debtsOwe)}</td><td>${fmtIQD(r.debtsOwed)}</td></tr></tbody>
         </table>
         <h2>2. توزيع الصرف حسب الأقسام</h2>
-        <table><thead><tr><th>القسم</th><th>النوع</th><th>الميزانية</th><th>المصروف</th><th>المتبقي</th><th>النسبة</th></tr></thead><tbody>${catRowsHtml || '<tr><td colspan="6">لا توجد بيانات</td></tr>'}</tbody></table>
+        <table><thead><tr><th>القسم</th><th>النوع</th><th>الميزانية</th><th>المصروف</th><th>المتبقي</th><th>النسبة</th>${catHeadExtra}</tr></thead><tbody>${catRowsHtml || `<tr><td colspan="${catEmptyColspan}">لا توجد بيانات</td></tr>`}</tbody></table>
         ${txSectionHtml}
       `;
     }
@@ -2333,6 +2399,438 @@
       return lines.length ? lines : [""];
     }
 
+    function drawCanvasRoundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function truncateCanvasLabel(ctx, text, maxW) {
+      const clean = stripHtmlToPlain(text) || "-";
+      let t = clean;
+      while (t.length > 2 && ctx.measureText(t).width > maxW) t = t.slice(0, -1);
+      return t === clean ? clean : (t.trimEnd() + "..");
+    }
+
+    function renderReportChartsCanvas(r, styleMode) {
+      const mode = ["both", "donut", "bars", "timeline"].includes(styleMode) ? styleMode : "both";
+      const CW = 1112, CH = 420, SCALE = 1.5;
+      const FONT = 'Tahoma, "Segoe UI", system-ui, Arial, sans-serif';
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(CW * SCALE);
+      canvas.height = Math.round(CH * SCALE);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(SCALE, SCALE);
+      ctx.direction = "rtl";
+      ctx.textBaseline = "middle";
+
+      // Card background & border
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, CW, CH);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0.75, 0.75, CW - 1.5, CH - 1.5);
+
+      // Header bar
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(1.5, 1.5, CW - 3, 46);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(1.5, 47.5, CW - 3, 1);
+
+      ctx.fillStyle = "#0f766e";
+      ctx.font = `bold 18px ${FONT}`;
+      ctx.textAlign = "right";
+      ctx.fillText(truncateCanvasLabel(ctx, `المخطط البياني المالي — ${r.scopeLabel || ""}`, 560), CW - 20, 24);
+
+      ctx.fillStyle = "#475569";
+      ctx.font = `bold 13.5px ${FONT}`;
+      ctx.textAlign = "left";
+      ctx.fillText(`الدخل: ${fmtShort(r.income)}  |  الصرف: ${fmtShort(r.spent)}  |  التوفير: ${r.saveRate}%`, 20, 24);
+
+      // Helper: Donut drawing
+      const buildSlices = (maxMain) => {
+        const active = (r.catRows || []).filter(x => x.spent > 0);
+        const top = active.slice(0, maxMain).map(x => ({
+          name: stripHtmlToPlain(x.cat.name) || "قسم",
+          spent: x.spent,
+          pct: x.pct,
+          color: x.cat.color || "#0f766e"
+        }));
+        const rest = active.slice(maxMain);
+        if (rest.length) {
+          const restSum = rest.reduce((s, x) => s + x.spent, 0);
+          const restPct = r.spent > 0 ? Math.round((restSum / r.spent) * 100) : 0;
+          top.push({ name: "أخرى", spent: restSum, pct: restPct, color: "#94a3b8" });
+        }
+        return top;
+      };
+
+      const drawDonut = (cx, cy, R, rIn, slices) => {
+        if (!slices.length || r.spent <= 0) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, R, 0, Math.PI * 2);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(cx, cy, rIn, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.fillStyle = "#64748b";
+          ctx.font = `bold 15px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.fillText("لا توجد مصاريف", cx, cy);
+          return;
+        }
+        const total = Math.max(slices.reduce((s, x) => s + x.spent, 0), 1);
+        let ang = -Math.PI / 2;
+        slices.forEach(sl => {
+          const sweep = (sl.spent / total) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, R, ang, ang + sweep);
+          ctx.closePath();
+          ctx.fillStyle = sl.color;
+          ctx.fill();
+          if (slices.length > 1) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ang += sweep;
+        });
+        ctx.beginPath();
+        ctx.arc(cx, cy, rIn, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#64748b";
+        ctx.font = `12.5px ${FONT}`;
+        ctx.fillText("إجمالي الصرف", cx, cy - 18);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `bold 20px ${FONT}`;
+        ctx.fillText(fmtShort(r.spent), cx, cy + 4);
+        ctx.fillStyle = "#64748b";
+        ctx.font = `12px ${FONT}`;
+        ctx.fillText(`${(r.txs || []).length} عملية`, cx, cy + 25);
+      };
+
+      const drawMonthlyCols = (x0, y0, pw, ph, titleTxt) => {
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `bold 14.5px ${FONT}`;
+        ctx.textAlign = "right";
+        ctx.fillText(titleTxt, x0 + pw, y0 + 12);
+
+        const series = (r.monthSeries && r.monthSeries.length) ? r.monthSeries.slice(-6) : [{ label: "الشهر", income: r.income, spent: r.spent }];
+        const maxV = Math.max(...series.map(s => Math.max(s.income || 0, s.spent || 0)), 1);
+        const topPad = y0 + 36, botPad = y0 + ph - 38;
+        const plotH = Math.max(40, botPad - topPad);
+
+        // Baseline & subtle gridlines
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (let g = 0; g <= 3; g++) {
+          const gy = topPad + (plotH * g) / 3;
+          ctx.beginPath(); ctx.moveTo(x0, gy); ctx.lineTo(x0 + pw, gy); ctx.stroke();
+        }
+        const slotW = pw / series.length;
+        const barW = Math.min(34, Math.max(12, slotW * 0.28));
+        series.forEach((it, idx) => {
+          const cx = x0 + pw - (idx + 0.5) * slotW;
+          const incH = Math.max(it.income > 0 ? 4 : 0, Math.round(((it.income || 0) / maxV) * plotH));
+          const spH = Math.max(it.spent > 0 ? 4 : 0, Math.round(((it.spent || 0) / maxV) * plotH));
+          ctx.fillStyle = "#059669";
+          drawCanvasRoundRect(ctx, cx + 2, botPad - incH, barW, incH, 4); ctx.fill();
+          const over = it.income > 0 && it.spent > it.income;
+          ctx.fillStyle = over ? "#dc2626" : "#f59e0b";
+          drawCanvasRoundRect(ctx, cx - barW - 2, botPad - spH, barW, spH, 4); ctx.fill();
+
+          ctx.fillStyle = "#0f172a";
+          ctx.font = `bold 12px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.fillText(truncateCanvasLabel(ctx, it.label, slotW - 4), cx, botPad + 16);
+          const net = (it.income || 0) - (it.spent || 0);
+          ctx.fillStyle = net >= 0 ? "#059669" : "#dc2626";
+          ctx.font = `11px ${FONT}`;
+          ctx.fillText(`${net >= 0 ? "+" : "-"}${fmtShort(Math.abs(net))}`, cx, botPad + 31);
+        });
+      };
+
+      if (mode === "both") {
+        // Vertical divider
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(556, 58, 1, 344);
+
+        // Right panel: Donut + Legend
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `bold 15px ${FONT}`;
+        ctx.textAlign = "right";
+        ctx.fillText("توزيع المصاريف حسب الأقسام", 1090, 74);
+        const slices = buildSlices(5);
+        drawDonut(960, 246, 104, 60, slices);
+
+        slices.forEach((sl, idx) => {
+          const ly = 116 + idx * 46;
+          ctx.fillStyle = sl.color;
+          drawCanvasRoundRect(ctx, 816, ly - 7, 13, 13, 3);
+          ctx.fill();
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#0f172a";
+          ctx.font = `bold 14px ${FONT}`;
+          ctx.fillText(truncateCanvasLabel(ctx, sl.name, 215), 808, ly - 1);
+          ctx.fillStyle = "#475569";
+          ctx.font = `12.5px ${FONT}`;
+          ctx.fillText(`${fmtShort(sl.spent)} (${sl.pct}%)`, 808, ly + 17);
+        });
+
+        // Left panel: Top Cashflow mini-bars
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `bold 15px ${FONT}`;
+        ctx.textAlign = "right";
+        ctx.fillText("التدفق النقدي (الدخل مقابل الصرف)", 538, 74);
+        const cfMax = Math.max(r.income || 0, r.spent || 0, 1);
+        const cfBarMaxW = 350;
+        // Income row
+        ctx.fillStyle = "#475569"; ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "right";
+        ctx.fillText("الدخل", 538, 104);
+        ctx.fillStyle = "#e2e8f0";
+        drawCanvasRoundRect(ctx, 130, 94, cfBarMaxW, 18, 6); ctx.fill();
+        const incW = r.income > 0 ? Math.max(6, Math.round((r.income / cfMax) * cfBarMaxW)) : 0;
+        if (incW > 0) {
+          ctx.fillStyle = "#059669";
+          drawCanvasRoundRect(ctx, 130 + (cfBarMaxW - incW), 94, incW, 18, 6); ctx.fill();
+        }
+        ctx.fillStyle = "#059669"; ctx.font = `bold 12.5px ${FONT}`; ctx.textAlign = "left";
+        ctx.fillText(fmtShort(r.income), 24, 103);
+
+        // Stacked Spent row (essential + luxury)
+        ctx.fillStyle = "#475569"; ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "right";
+        ctx.fillText("الصرف", 538, 134);
+        ctx.fillStyle = "#e2e8f0";
+        drawCanvasRoundRect(ctx, 130, 124, cfBarMaxW, 18, 6); ctx.fill();
+        const spTotW = r.spent > 0 ? Math.max(6, Math.round((r.spent / cfMax) * cfBarMaxW)) : 0;
+        if (spTotW > 0) {
+          const essW = Math.round(spTotW * ((r.essential || 0) / Math.max(r.spent, 1)));
+          const luxW = spTotW - essW;
+          if (essW > 0) {
+            ctx.fillStyle = "#0f766e";
+            drawCanvasRoundRect(ctx, 130 + (cfBarMaxW - essW), 124, essW, 18, 4); ctx.fill();
+          }
+          if (luxW > 0) {
+            ctx.fillStyle = "#f59e0b";
+            drawCanvasRoundRect(ctx, 130 + (cfBarMaxW - essW - luxW), 124, luxW, 18, 4); ctx.fill();
+          }
+        }
+        ctx.fillStyle = r.spent > r.income && r.income > 0 ? "#dc2626" : "#0f172a";
+        ctx.font = `bold 12.5px ${FONT}`; ctx.textAlign = "left";
+        ctx.fillText(fmtShort(r.spent), 24, 133);
+
+        // Bottom Left: Monthly columns (if multi-month) else top 5 category bars vs budget
+        if (r.isAll && r.monthSeries && r.monthSeries.length > 1) {
+          drawMonthlyCols(24, 166, 514, 232, "الدخل والصرف عبر الأشهر");
+        } else {
+          ctx.fillStyle = "#0f172a";
+          ctx.font = `bold 14.5px ${FONT}`;
+          ctx.textAlign = "right";
+          ctx.fillText("أعلى الأقسام (الفعلي مقابل الميزانية)", 538, 174);
+          const topBars = (r.catRows || []).slice(0, 5);
+          if (!topBars.length) {
+            ctx.fillStyle = "#64748b"; ctx.font = `14px ${FONT}`; ctx.textAlign = "center";
+            ctx.fillText("لا توجد بيانات أقسام لعرضها", 280, 285);
+          } else {
+            const bMax = Math.max(...topBars.map(x => Math.max(x.spent, x.budget)), 1);
+            topBars.forEach((it, idx) => {
+              const ry = 204 + idx * 39;
+              ctx.fillStyle = "#0f172a"; ctx.font = `bold 12.5px ${FONT}`; ctx.textAlign = "right";
+              ctx.fillText(truncateCanvasLabel(ctx, it.cat.name, 130), 538, ry + 7);
+              const trackX = 116, trackW = 286;
+              ctx.fillStyle = "#e2e8f0";
+              drawCanvasRoundRect(ctx, trackX, ry, trackW, 14, 5); ctx.fill();
+              if (it.budget > 0) {
+                const bx = trackX + (trackW - Math.round((it.budget / bMax) * trackW));
+                ctx.fillStyle = "#64748b";
+                ctx.fillRect(Math.max(trackX, bx - 1.5), ry - 2, 3, 18);
+              }
+              const sW = it.spent > 0 ? Math.max(5, Math.round((it.spent / bMax) * trackW)) : 0;
+              if (sW > 0) {
+                const over = it.budget > 0 && it.spent > it.budget;
+                ctx.fillStyle = over ? "#dc2626" : (it.cat.color || "#0f766e");
+                drawCanvasRoundRect(ctx, trackX + (trackW - sW), ry, sW, 14, 5); ctx.fill();
+              }
+              ctx.fillStyle = it.budget > 0 && it.spent > it.budget ? "#dc2626" : "#334155";
+              ctx.font = `bold 12px ${FONT}`; ctx.textAlign = "left";
+              ctx.fillText(fmtShort(it.spent), 24, ry + 7);
+            });
+          }
+        }
+      } else if (mode === "donut") {
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `bold 16px ${FONT}`;
+        ctx.textAlign = "right";
+        ctx.fillText("توزيع المصاريف التفصيلي حسب الأقسام", CW - 28, 76);
+        const slices = buildSlices(8);
+        drawDonut(900, 236, 128, 74, slices);
+
+        slices.forEach((sl, idx) => {
+          const col = idx < 4 ? 0 : 1;
+          const row = idx % 4;
+          const rx = col === 0 ? 710 : 350;
+          const ly = 132 + row * 68;
+          ctx.fillStyle = "#f8fafc";
+          drawCanvasRoundRect(ctx, rx - 310, ly - 24, 326, 52, 10); ctx.fill();
+          ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = sl.color;
+          drawCanvasRoundRect(ctx, rx - 10, ly - 8, 16, 16, 4); ctx.fill();
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#0f172a"; ctx.font = `bold 14.5px ${FONT}`;
+          ctx.fillText(truncateCanvasLabel(ctx, sl.name, 220), rx - 22, ly - 6);
+          ctx.fillStyle = "#475569"; ctx.font = `13px ${FONT}`;
+          ctx.fillText(`${fmtIQD(sl.spent)}  (${sl.pct}%)`, rx - 22, ly + 15);
+        });
+      } else if (mode === "bars") {
+        // Full-width cashflow strip + up to 6 category bars
+        const stripItems = [
+          { lbl: "الدخل", val: r.income, col: "#059669" },
+          { lbl: "الأساسي", val: r.essential, col: "#0f766e" },
+          { lbl: "الكماليات", val: r.luxury, col: "#f59e0b" },
+          { lbl: r.remaining >= 0 ? "الفائض" : "العجز", val: Math.abs(r.remaining), col: r.remaining >= 0 ? "#059669" : "#dc2626" }
+        ];
+        const sw = (CW - 56 - 36) / 4;
+        stripItems.forEach((s, i) => {
+          const sx = CW - 28 - sw - i * (sw + 12);
+          ctx.fillStyle = "#f8fafc";
+          drawCanvasRoundRect(ctx, sx, 64, sw, 52, 10); ctx.fill();
+          ctx.fillStyle = s.col;
+          drawCanvasRoundRect(ctx, sx + sw - 6, 64, 6, 52, 3); ctx.fill();
+          ctx.textAlign = "right"; ctx.fillStyle = "#64748b"; ctx.font = `12px ${FONT}`;
+          ctx.fillText(s.lbl, sx + sw - 16, 81);
+          ctx.fillStyle = s.col; ctx.font = `bold 16px ${FONT}`;
+          ctx.fillText(fmtIQD(s.val), sx + sw - 16, 103);
+        });
+
+        ctx.fillStyle = "#0f172a"; ctx.font = `bold 15px ${FONT}`; ctx.textAlign = "right";
+        ctx.fillText("أعلى الأقسام: الصرف الفعلي مقابل الميزانية", CW - 28, 138);
+        const topBars = (r.catRows || []).slice(0, 6);
+        if (!topBars.length) {
+          ctx.fillStyle = "#64748b"; ctx.font = `15px ${FONT}`; ctx.textAlign = "center";
+          ctx.fillText("لا توجد بيانات أقسام لعرضها", CW / 2, 275);
+        } else {
+          const bMax = Math.max(...topBars.map(x => Math.max(x.spent, x.budget)), 1);
+          topBars.forEach((it, idx) => {
+            const ry = 166 + idx * 39;
+            ctx.fillStyle = "#0f172a"; ctx.font = `bold 13.5px ${FONT}`; ctx.textAlign = "right";
+            ctx.fillText(truncateCanvasLabel(ctx, it.cat.name, 200), CW - 28, ry + 10);
+            const trackX = 240, trackW = 630;
+            ctx.fillStyle = "#e2e8f0";
+            drawCanvasRoundRect(ctx, trackX, ry + 2, trackW, 18, 6); ctx.fill();
+            if (it.budget > 0) {
+              const bx = trackX + (trackW - Math.round((it.budget / bMax) * trackW));
+              ctx.fillStyle = "#475569";
+              ctx.fillRect(Math.max(trackX, bx - 1.5), ry - 1, 3, 24);
+            }
+            const sW = it.spent > 0 ? Math.max(6, Math.round((it.spent / bMax) * trackW)) : 0;
+            if (sW > 0) {
+              const over = it.budget > 0 && it.spent > it.budget;
+              ctx.fillStyle = over ? "#dc2626" : (it.cat.color || "#0f766e");
+              drawCanvasRoundRect(ctx, trackX + (trackW - sW), ry + 2, sW, 18, 6); ctx.fill();
+            }
+            ctx.fillStyle = it.budget > 0 && it.spent > it.budget ? "#dc2626" : "#0f172a";
+            ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "left";
+            ctx.fillText(`${fmtIQD(it.spent)} (${it.pct}%)`, 28, ry + 11);
+          });
+        }
+      } else {
+        // timeline mode
+        if (r.isAll) {
+          drawMonthlyCols(34, 72, CW - 68, 326, "مسار الدخل والصرف عبر الأشهر");
+        } else {
+          const days = (r.dailySeries && r.dailySeries.length) ? r.dailySeries : [{ day: 1, label: "1", spent: 0 }];
+          const maxD = Math.max(...days.map(d => d.spent || 0), 1);
+          const avgD = days.reduce((s, d) => s + (d.spent || 0), 0) / Math.max(days.length, 1);
+          const peakObj = days.reduce((best, d) => d.spent > best.spent ? d : best, days[0]);
+
+          ctx.fillStyle = "#0f172a"; ctx.font = `bold 15.5px ${FONT}`; ctx.textAlign = "right";
+          ctx.fillText("منحنى وأعمدة الصرف اليومي خلال الشهر", CW - 28, 76);
+          ctx.fillStyle = "#475569"; ctx.font = `13px ${FONT}`; ctx.textAlign = "left";
+          ctx.fillText(`أعلى يوم: ${peakObj.day} (${fmtShort(peakObj.spent)})  |  المعدل اليومي: ${fmtShort(avgD)}`, 28, 76);
+
+          const x0 = 40, x1 = CW - 36, yTop = 108, yBot = 362;
+          const pw = x1 - x0, ph = yBot - yTop;
+          const slotW = pw / Math.max(days.length, 1);
+          const barW = Math.max(6, Math.min(20, slotW * 0.56));
+
+          // Grid lines
+          ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+          for (let g = 0; g <= 4; g++) {
+            const gy = yTop + (ph * g) / 4;
+            ctx.beginPath(); ctx.moveTo(x0, gy); ctx.lineTo(x1, gy); ctx.stroke();
+          }
+
+          // Average dashed line
+          if (avgD > 0) {
+            const avgY = yBot - (avgD / maxD) * ph;
+            ctx.save();
+            ctx.setLineDash([6, 5]);
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(x0, avgY); ctx.lineTo(x1, avgY); ctx.stroke();
+            ctx.restore();
+          }
+
+          // Bars (left-to-right chronological day 1..31 for intuitive timeline)
+          const pts = [];
+          days.forEach((d, i) => {
+            const cx = x0 + (i + 0.5) * slotW;
+            const bh = d.spent > 0 ? Math.max(3, Math.round((d.spent / maxD) * ph)) : 0;
+            if (bh > 0) {
+              ctx.fillStyle = d.day === peakObj.day && d.spent > 0 ? "#dc2626" : "rgba(15,118,110,0.45)";
+              drawCanvasRoundRect(ctx, cx - barW / 2, yBot - bh, barW, bh, 3);
+              ctx.fill();
+            }
+            pts.push({ x: cx, y: yBot - bh });
+            if (i === 0 || (i + 1) % 5 === 0 || i === days.length - 1) {
+              ctx.fillStyle = "#475569"; ctx.font = `11.5px ${FONT}`; ctx.textAlign = "center";
+              ctx.fillText(d.label, cx, yBot + 20);
+            }
+          });
+
+          // Smooth trend line overlay
+          if (pts.length > 1) {
+            ctx.beginPath();
+            pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+            ctx.strokeStyle = "#0f766e";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+        }
+      }
+
+      return canvas;
+    }
+
+    function downloadReportChartPng() {
+      try {
+        const r = buildReportData(currentReportScope);
+        const styleMode = document.getElementById("rep-chart-style")?.value || "both";
+        const canvas = renderReportChartsCanvas(r, styleMode);
+        const base = sanitizeReportFilename(document.getElementById("rep-save-filename")?.value, getDefaultReportBaseName());
+        const filename = `${base}-chart.png`;
+        const a = document.createElement("a");
+        a.href = canvas.toDataURL("image/png");
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast("تم حفظ صورة المخطط البياني بنجاح 🖼️");
+      } catch (e) {
+        showToast("تعذّر حفظ صورة المخطط البياني");
+      }
+    }
+
     function buildDirectPdfBlob(r) {
       const W = 1240, H = 1754, M = 64, INNER_W = W - M * 2;
       const FONT = 'Tahoma, "Segoe UI", system-ui, Arial, sans-serif';
@@ -2458,6 +2956,18 @@
       y = drawTableHeader(ctx, sumCols, y, 42);
       y = drawTableRow(ctx, sumCols, [fmtIQD(r.essential), fmtIQD(r.luxury), fmtIQD(r.goalsSaved), fmtIQD(r.debtsOwe), fmtIQD(r.debtsOwed)], y, 44, false, { 3: "#dc2626", 4: "#059669" });
       y += 22;
+
+      // Embedded Graphical Chart
+      const includeChartsPdf = !!document.getElementById("rep-include-charts")?.checked;
+      const chartStylePdf = document.getElementById("rep-chart-style")?.value || "both";
+      if (includeChartsPdf) {
+        const chartH = Math.round(INNER_W * (420 / 1112));
+        if (y + 54 + chartH > H - 90) { ({ ctx } = newPage()); y = 60; }
+        y = drawSectionTitle(ctx, "المخطط البياني المالي", y);
+        const chartCanvas = renderReportChartsCanvas(r, chartStylePdf);
+        ctx.drawImage(chartCanvas, M, y, INNER_W, chartH);
+        y += chartH + 22;
+      }
 
       // AI Analysis Box
       if (ai && ai.insights) {
@@ -2586,7 +3096,7 @@
         return { blob, filename: `${base}.pdf`, mime: "application/pdf", label: "PDF", report: r };
       }
       if (fmt === "excel") {
-        const xlsHtml = `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl}table{border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #94a3b8;padding:6px 10px;text-align:right}th{background:#0f766e;color:#ffffff;font-weight:bold}</style></head><body>${buildPrintableReportHtml(r)}</body></html>`;
+        const xlsHtml = `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl}table{border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #94a3b8;padding:6px 10px;text-align:right}th{background:#0f766e;color:#ffffff;font-weight:bold}</style></head><body>${buildPrintableReportHtml(r, { forExcel: true })}</body></html>`;
         const blob = new Blob([xlsHtml], { type: "application/vnd.ms-excel;charset=utf-8" });
         return { blob, filename: `${base}.xls`, mime: "application/vnd.ms-excel", label: "Excel", report: r };
       }
