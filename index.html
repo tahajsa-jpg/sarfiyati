@@ -264,13 +264,51 @@
       width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
       box-shadow: inset 0 0 0 2px rgba(255,255,255,0.35), 0 1px 4px rgba(0,0,0,0.18);
     }
-    .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 520px) { .mode-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     .mode-btn {
       padding: 9px 8px; border-radius: 11px; border: 2px solid var(--border);
       background: var(--surface-alt); color: var(--text); font-size: 12px; font-weight: 700;
       display: flex; align-items: center; justify-content: center; gap: 5px;
     }
     .mode-btn.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+
+    /* Charts, Reports & Investments */
+    .chart-toggle { display: inline-flex; gap: 3px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 9px; padding: 2px; }
+    .chart-toggle button { padding: 4px 8px; border-radius: 7px; font-size: 11px; font-weight: 700; color: var(--muted); }
+    .chart-toggle button.active { background: var(--primary); color: var(--primary-fg); }
+    .report-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    .report-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .report-table th, .report-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-soft); text-align: right; white-space: nowrap; }
+    .report-table th { background: var(--surface-alt); color: var(--muted); font-weight: 700; }
+    .report-table tr:last-child td { border-bottom: none; }
+    .export-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 640px) { .export-btn-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .btn-pdf { background: #dc2626; color: #ffffff; }
+    .btn-pdf:hover { opacity: 0.92; }
+    .btn-excel { background: #15803d; color: #ffffff; }
+    .btn-excel:hover { opacity: 0.92; }
+    .btn-word { background: #1d4ed8; color: #ffffff; }
+    .btn-word:hover { opacity: 0.92; }
+    .invest-card { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 14px; padding: 13px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.15s; }
+    .invest-card:hover { border-color: var(--primary); }
+    .risk-low { background: rgba(5, 150, 105, 0.14); color: var(--success); }
+    .risk-mid { background: rgba(217, 119, 6, 0.14); color: var(--warning); }
+    .risk-skill { background: rgba(124, 58, 237, 0.14); color: #8b5cf6; }
+    .invest-cta-card { border: 1.5px solid var(--primary-border); background: linear-gradient(135deg, var(--primary-soft), var(--surface)); }
+    .print-only { display: none; }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      #app-shell, #lock-screen, #toast, .modal-overlay { display: none !important; }
+      #print-report-sheet { display: block !important; padding: 0; color: #0f172a; font-family: system-ui, Tahoma, Arial, sans-serif; direction: rtl; }
+      #print-report-sheet table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 11px; }
+      #print-report-sheet th, #print-report-sheet td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; }
+      #print-report-sheet th { background: #f1f5f9; font-weight: 700; }
+      #print-report-sheet .p-kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+      #print-report-sheet .p-kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; background: #f8fafc; }
+      #print-report-sheet h1 { font-size: 18px; margin-bottom: 4px; }
+      #print-report-sheet h2 { font-size: 14px; margin: 14px 0 6px; border-bottom: 2px solid #0f766e; padding-bottom: 3px; }
+    }
 
     .subtabs { display: inline-flex; gap: 6px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px; padding: 4px; flex-wrap: wrap; }
     .subtab-btn { padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -410,10 +448,11 @@
         </div>
 
         <button onclick="openInstallModal()" id="btn-install-hdr" class="btn btn-outline" title="تثبيت التطبيق على شاشة الجهاز">📲 تثبيت</button>
+        <button onclick="openInvestModal()" id="btn-invest-hdr" class="btn btn-outline" title="الاستثمارات المقترحة المدرة للدخل">💎 استثمار</button>
         <button onclick="togglePrivacyBlur()" id="btn-privacy" class="btn btn-outline" title="إخفاء أو إظهار المبالغ">👁️</button>
         <button onclick="lockAppNow()" id="btn-lock-now" class="btn btn-outline hidden" title="قفل التطبيق الآن">🔒</button>
         <button onclick="openThemeModal()" id="btn-colors" class="btn btn-outline" title="تغيير ألوان التطبيق">🎨</button>
-        <button onclick="toggleTheme()" id="btn-theme" class="btn btn-outline" title="تبديل الوضع الليلي والنهاري">🌓</button>
+        <button onclick="toggleTheme()" id="btn-theme" class="btn btn-outline" title="تبديل نمط الإضاءة (تلقائي / فاتح / ليلي / OLED)">🔄</button>
 
         <button id="btn-health-hdr" onclick="openHealthModal()" class="btn btn-outline">
           <span id="health-dot" style="width:8px;height:8px;border-radius:50%;background:var(--success)"></span>
@@ -517,6 +556,21 @@
         </button>
       </div>
 
+      <!-- Smart Income-Generating Investments Banner -->
+      <div class="card invest-cta-card between wrap">
+        <div class="row min-w-0">
+          <div class="icon-box" style="background:var(--primary-soft);font-size:22px">💎</div>
+          <div class="min-w-0">
+            <p style="font-weight:800;font-size:14px">الاستثمارات المقترحة المدرة للدخل</p>
+            <p id="ov-invest-hint" class="muted">احسب العائد الشهري والسنوي المتوقع لفائضك واستكشف فرصاً تناسب ميزانيتك.</p>
+          </div>
+        </div>
+        <div class="row" style="gap:8px">
+          <button onclick="openInvestModal()" class="btn btn-primary">💎 استكشف الفرص والحاسبة</button>
+          <button onclick="switchTab('reports')" class="btn btn-outline">📑 التقارير (PDF / Excel)</button>
+        </div>
+      </div>
+
       <div class="grid-2">
         <div class="card col">
           <div class="between">
@@ -567,35 +621,83 @@
         </div>
       </div>
 
+      <!-- Upgraded Interactive Charts Suite -->
       <div class="grid-12">
         <div class="card col">
-          <div class="between">
-            <h2>توزيع الصرف حسب الأقسام</h2>
-            <span class="muted">اضغط للتصفية</span>
+          <div class="between wrap">
+            <div>
+              <h2>توزيع الصرف حسب الأقسام</h2>
+              <p class="muted">اضغط على أي قسم لعرض عملياته</p>
+            </div>
+            <div class="chart-toggle">
+              <button type="button" data-cat-chart="donut" onclick="setCatChartMode('donut')" class="active">دائري</button>
+              <button type="button" data-cat-chart="bars" onclick="setCatChartMode('bars')">أعمدة</button>
+            </div>
           </div>
           <div class="donut-wrap">
-            <div id="donut-container"></div>
+            <div id="donut-container" style="width:100%;display:flex;justify-content:center"></div>
             <div id="donut-legend" style="width:100%;max-height:240px;overflow-y:auto"></div>
           </div>
         </div>
 
         <div class="col" style="gap:12px">
           <div class="card col">
-            <div class="between">
-              <h2>الصرف اليومي خلال الشهر</h2>
-              <span id="lbl-peak-day" class="muted tabular"></span>
+            <div class="between wrap">
+              <div>
+                <h2>منحنى الصرف اليومي</h2>
+                <span id="lbl-peak-day" class="muted tabular"></span>
+              </div>
+              <div class="chart-toggle">
+                <button type="button" data-daily-chart="area" onclick="setDailyChartMode('area')" class="active">منحنى</button>
+                <button type="button" data-daily-chart="bars" onclick="setDailyChartMode('bars')">أعمدة</button>
+              </div>
             </div>
             <div id="daily-chart" style="width:100%;overflow-x:auto"></div>
           </div>
 
-          <div class="card col" style="flex:1">
+          <div class="card col">
             <div class="between">
-              <h2>أحدث العمليات</h2>
-              <button onclick="switchTab('transactions')" class="btn-link">عرض الكل</button>
+              <div>
+                <h2>توزيع الصرف حسب الأسابيع</h2>
+                <p class="muted">مقارنة أسابيع الشهر لمعرفة ذروة الإنفاق</p>
+              </div>
+              <span id="lbl-weekly-avg" class="pill tabular"></span>
             </div>
-            <div id="recent-tx-list"></div>
+            <div id="weekly-chart" style="width:100%"></div>
           </div>
         </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card col">
+          <div class="between">
+            <div>
+              <h2>الميزانية المخططة مقابل الصرف الفعلي</h2>
+              <p class="muted">الأعلى صرفاً خلال الشهر (الأحمر يعني تجاوز الميزانية)</p>
+            </div>
+            <button onclick="switchTab('budgets')" class="btn-link">تعديل</button>
+          </div>
+          <div id="budget-vs-actual-chart" style="width:100%"></div>
+        </div>
+
+        <div class="card col">
+          <div class="between">
+            <div>
+              <h2>مسار الأشهر: الدخل مقابل الصرف</h2>
+              <p class="muted">أحدث الأشهر المسجلة لمراقبة صافي التوفير</p>
+            </div>
+            <button onclick="switchTab('compare')" class="btn-link">مقارنة تفصيلية</button>
+          </div>
+          <div id="multimonth-chart" style="width:100%;overflow-x:auto"></div>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="between">
+          <h2>أحدث العمليات</h2>
+          <button onclick="switchTab('transactions')" class="btn-link">عرض الكل</button>
+        </div>
+        <div id="recent-tx-list"></div>
       </div>
     </section>
 
@@ -920,10 +1022,12 @@
         <div class="col" style="gap:6px">
           <label class="field-label" style="margin:0">نمط الإضاءة</label>
           <div class="mode-grid" data-theme-modes>
+            <button type="button" data-mode="auto" onclick="setThemeMode('auto')" class="mode-btn">🔄 تلقائي بالوقت</button>
             <button type="button" data-mode="light" onclick="setThemeMode('light')" class="mode-btn">☀️ فاتح</button>
             <button type="button" data-mode="dark" onclick="setThemeMode('dark')" class="mode-btn">🌙 ليلي</button>
             <button type="button" data-mode="oled" onclick="setThemeMode('oled')" class="mode-btn">🖤 أسود OLED</button>
           </div>
+          <p class="muted" data-auto-note></p>
         </div>
 
         <div class="col" style="gap:6px">
@@ -1044,6 +1148,57 @@
       </div>
     </section>
 
+    <!-- TAB 8: REPORTS (PDF / EXCEL / WORD) -->
+    <section id="tab-reports" class="col hidden">
+      <div class="card col">
+        <div class="between wrap">
+          <div>
+            <h2>📑 التقارير المالية القابلة للسحب</h2>
+            <p class="muted">استخرج تقريراً مرتباً باللغة العربية لبياناتك بصيغة PDF أو Excel أو Word مباشرة من جهازك بدون إنترنت.</p>
+          </div>
+          <div class="subtabs">
+            <button type="button" data-rep-scope="month" onclick="setReportScope('month')" class="subtab-btn active">تقرير الشهر الحالي</button>
+            <button type="button" data-rep-scope="all" onclick="setReportScope('all')" class="subtab-btn">تقرير شامل لكل الأشهر</button>
+          </div>
+        </div>
+
+        <div class="export-btn-grid">
+          <button type="button" onclick="exportReportPDF()" class="btn btn-pdf" style="padding:11px">📕 سحب PDF (طباعة / حفظ)</button>
+          <button type="button" onclick="exportReportExcel()" class="btn btn-excel" style="padding:11px">📗 سحب Excel (.xls)</button>
+          <button type="button" onclick="exportReportWord()" class="btn btn-word" style="padding:11px">📘 سحب Word (.doc)</button>
+          <button type="button" onclick="exportReportCSV()" class="btn btn-outline" style="padding:11px">📄 ملف CSV خام</button>
+        </div>
+      </div>
+
+      <div id="report-kpi-grid" class="grid-4"></div>
+
+      <div class="grid-2">
+        <div class="card col">
+          <div class="between">
+            <h3>توزيع المصاريف حسب الأقسام</h3>
+            <span id="rep-scope-badge" class="pill"></span>
+          </div>
+          <div id="rep-cat-table-wrap" class="report-table-wrap"></div>
+        </div>
+
+        <div class="card col">
+          <div class="between">
+            <h3>ملخص التوفير والديون والأقساط</h3>
+            <button type="button" onclick="openInvestModal()" class="btn-link">💎 فرص استثمار</button>
+          </div>
+          <div id="rep-finance-summary" class="col" style="gap:8px"></div>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="between">
+          <h3>سجل العمليات التفصيلي</h3>
+          <span id="rep-tx-count" class="muted tabular"></span>
+        </div>
+        <div id="rep-tx-table-wrap" class="report-table-wrap" style="max-height:360px;overflow-y:auto"></div>
+      </div>
+    </section>
+
     <!-- Fixed Bottom Navigation Bar -->
     <nav id="main-nav" class="bottom-nav" role="tablist" aria-label="التنقل الرئيسي">
       <div class="bottom-nav-inner">
@@ -1059,6 +1214,10 @@
         <button data-tab="budgets" onclick="switchTab('budgets')" class="tab-btn">
           <span class="nav-ico">🎯</span>
           <span class="nav-lbl">الميزانية</span>
+        </button>
+        <button data-tab="reports" onclick="switchTab('reports')" class="tab-btn">
+          <span class="nav-ico">📑</span>
+          <span class="nav-lbl">التقارير</span>
         </button>
         <button data-tab="compare" onclick="switchTab('compare')" class="tab-btn">
           <span class="nav-ico">📈</span>
@@ -1422,10 +1581,12 @@
       <div class="col" style="gap:6px">
         <label class="field-label" style="margin:0">نمط الإضاءة</label>
         <div class="mode-grid" data-theme-modes>
+          <button type="button" data-mode="auto" onclick="setThemeMode('auto')" class="mode-btn">🔄 تلقائي بالوقت</button>
           <button type="button" data-mode="light" onclick="setThemeMode('light')" class="mode-btn">☀️ فاتح</button>
           <button type="button" data-mode="dark" onclick="setThemeMode('dark')" class="mode-btn">🌙 ليلي</button>
           <button type="button" data-mode="oled" onclick="setThemeMode('oled')" class="mode-btn">🖤 أسود OLED</button>
         </div>
+        <p class="muted" data-auto-note></p>
       </div>
       <div class="col" style="gap:6px">
         <label class="field-label" style="margin:0">اختر لون التطبيق</label>
@@ -1447,6 +1608,77 @@
       </div>
     </div>
   </div></div>
+
+  <!-- Income-Generating Investments Window -->
+  <div id="invest-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('invest-modal')"><div class="modal-panel" style="width:min(96vw,680px)">
+    <div class="dialog-body">
+      <div class="between">
+        <div>
+          <h3>💎 الاستثمارات المقترحة المدرة للدخل</h3>
+          <p class="muted">أفكار وحاسبة عوائد تقديرية مبنية على فائضك ومدخراتك بالدينار العراقي</p>
+        </div>
+        <button type="button" onclick="closeDialog('invest-modal')" class="btn-ghost">✕</button>
+      </div>
+
+      <div id="invest-readiness-box" class="subcard col" style="gap:4px"></div>
+
+      <div class="grid-3">
+        <div>
+          <label for="inv-capital" class="field-label">رأس المال المتاح (د.ع)</label>
+          <input id="inv-capital" type="number" min="0" step="250000" value="3000000" oninput="renderInvestModal()" class="tabular" />
+        </div>
+        <div>
+          <label for="inv-monthly" class="field-label">إضافة شهرية (د.ع)</label>
+          <input id="inv-monthly" type="number" min="0" step="50000" value="250000" oninput="renderInvestModal()" class="tabular" />
+        </div>
+        <div>
+          <label for="inv-years" class="field-label">المدة (بالسنوات)</label>
+          <select id="inv-years" onchange="renderInvestModal()">
+            <option value="1">سنة واحدة</option>
+            <option value="3" selected>3 سنوات</option>
+            <option value="5">5 سنوات</option>
+            <option value="10">10 سنوات</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="between wrap">
+        <div class="subtabs" id="inv-risk-tabs">
+          <button type="button" data-risk="all" onclick="setInvestRiskFilter('all')" class="subtab-btn active">الكل</button>
+          <button type="button" data-risk="low" onclick="setInvestRiskFilter('low')" class="subtab-btn">🟢 آمن / منخفض</button>
+          <button type="button" data-risk="mid" onclick="setInvestRiskFilter('mid')" class="subtab-btn">🟡 دخل شهري متوسط</button>
+          <button type="button" data-risk="skill" onclick="setInvestRiskFilter('skill')" class="subtab-btn">🟣 رقمي ومهاري</button>
+        </div>
+        <button type="button" onclick="syncInvestFromMyData()" class="btn btn-outline">↻ تعبئة من فائضي الحالي</button>
+      </div>
+
+      <!-- Compound Growth Chart -->
+      <div class="subcard col" style="gap:8px">
+        <div class="between wrap">
+          <div>
+            <p style="font-weight:700;font-size:13px">📈 محاكاة نمو رأس المال والعائد المركب (بمتوسط عائد 10% سنوياً)</p>
+            <p id="inv-proj-summary" class="muted tabular"></p>
+          </div>
+          <span id="inv-monthly-passive" class="pill pill-ok tabular"></span>
+        </div>
+        <div id="inv-growth-chart" style="width:100%;overflow-x:auto"></div>
+      </div>
+
+      <!-- Suggested Opportunities Grid -->
+      <div id="invest-cards-list" class="grid-2"></div>
+
+      <p class="muted" style="font-size:11px;line-height:1.5">
+        ⚠️ تنويه مهم: الأرقام والنسب المذكورة هي تقديرات تعليمية وتخطيطية تقريبية وليست نصيحة استثمارية مضمونة. يُفضّل دائماً الاحتفاظ بصندوق طوارئ يغطي 3–6 أشهر من مصاريفك الأساسية قبل الاستثمار، وتنويع مصادر الدخل.
+      </p>
+
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" onclick="closeDialog('invest-modal')" class="btn btn-primary">إغلاق</button>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- Dedicated Print Sheet for Native Arabic PDF Export -->
+  <div id="print-report-sheet" class="print-only"></div>
 
   <script>
     // Snapshot clean empty DOM BEFORE any personal data is rendered (used for zero-leak app sharing!)
@@ -1691,9 +1923,10 @@
       { id: "forest", name: "أخضر غابات", swatch: "#15803d", light: { primary: "#15803d", hover: "#166534", fg: "#ffffff", bg: "#eff8f2", surface: "#ffffff", alt: "#f6fcf8", border: "#d5ebd9", soft: "#e5f5e9", sec: "#dcefe0" }, dark: { primary: "#4ade80", hover: "#86efac", fg: "#052e16", bg: "#08140d", surface: "#0f2117", alt: "#142b1e", border: "#214530", soft: "#1a3726", sec: "#1d3d2b" } },
       { id: "slate",  name: "فحمي فخم",  swatch: "#334155", light: { primary: "#334155", hover: "#1e293b", fg: "#ffffff", bg: "#f1f3f6", surface: "#ffffff", alt: "#f8f9fb", border: "#dce1e8", soft: "#eaedf2", sec: "#e2e6ed" }, dark: { primary: "#94a3b8", hover: "#cbd5e1", fg: "#0f172a", bg: "#0d0f13", surface: "#161920", alt: "#1d212b", border: "#2d3340", soft: "#242935", sec: "#272d3a" } }
     ];
-    let currentThemeMode = "light";
+    let currentThemeMode = "auto";
     let currentPaletteId = "teal";
     let currentCustomColor = "#0f766e";
+    let lastAutoPhase = null;
 
     function hexToRgbTuple(hex) {
       const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "#0f766e");
@@ -1708,11 +1941,17 @@
       const [r, g, b] = hexToRgbTuple(hex);
       return (0.299 * r + 0.587 * g + 0.114 * b) > 158 ? "#0f172a" : "#ffffff";
     }
+    function getDeviceTimePhase() {
+      const hr = new Date().getHours();
+      return (hr >= 6 && hr < 18) ? "light" : "dark";
+    }
     function applyColorTheme() {
       const root = document.documentElement;
-      const mode = ["light", "dark", "oled"].includes(currentThemeMode) ? currentThemeMode : "light";
-      const isDark = mode === "dark" || mode === "oled";
-      root.setAttribute("data-theme", mode);
+      const requested = ["auto", "light", "dark", "oled"].includes(currentThemeMode) ? currentThemeMode : "auto";
+      const effectiveMode = requested === "auto" ? getDeviceTimePhase() : requested;
+      lastAutoPhase = effectiveMode;
+      const isDark = effectiveMode === "dark" || effectiveMode === "oled";
+      root.setAttribute("data-theme", effectiveMode);
 
       let tokens;
       if (currentPaletteId === "custom") {
@@ -1721,17 +1960,17 @@
         const hov = isDark ? mixHex(prim, "#ffffff", 0.18) : mixHex(base, "#000000", 0.16);
         tokens = {
           primary: prim, hover: hov, fg: contrastTextForHex(prim),
-          bg: isDark ? (mode === "oled" ? "#000000" : mixHex("#0b0f14", base, 0.10)) : mixHex("#f5f7f9", base, 0.06),
-          surface: isDark ? (mode === "oled" ? "#0b0d10" : mixHex("#121820", base, 0.10)) : "#ffffff",
-          alt: isDark ? (mode === "oled" ? "#12161c" : mixHex("#18212b", base, 0.12)) : mixHex("#ffffff", base, 0.04),
-          border: isDark ? (mode === "oled" ? "#202630" : mixHex("#263342", base, 0.14)) : mixHex("#e2e8f0", base, 0.14),
-          soft: isDark ? (mode === "oled" ? "#181d25" : mixHex("#1e2936", base, 0.12)) : mixHex("#eef2f6", base, 0.08),
-          sec: isDark ? (mode === "oled" ? "#181e27" : mixHex("#202d3b", base, 0.14)) : mixHex("#e6ecf2", base, 0.12)
+          bg: isDark ? (effectiveMode === "oled" ? "#000000" : mixHex("#0b0f14", base, 0.10)) : mixHex("#f5f7f9", base, 0.06),
+          surface: isDark ? (effectiveMode === "oled" ? "#0b0d10" : mixHex("#121820", base, 0.10)) : "#ffffff",
+          alt: isDark ? (effectiveMode === "oled" ? "#12161c" : mixHex("#18212b", base, 0.12)) : mixHex("#ffffff", base, 0.04),
+          border: isDark ? (effectiveMode === "oled" ? "#202630" : mixHex("#263342", base, 0.14)) : mixHex("#e2e8f0", base, 0.14),
+          soft: isDark ? (effectiveMode === "oled" ? "#181d25" : mixHex("#1e2936", base, 0.12)) : mixHex("#eef2f6", base, 0.08),
+          sec: isDark ? (effectiveMode === "oled" ? "#181e27" : mixHex("#202d3b", base, 0.14)) : mixHex("#e6ecf2", base, 0.12)
         };
       } else {
         const pal = APP_PALETTES.find(p => p.id === currentPaletteId) || APP_PALETTES[0];
         const t = isDark ? pal.dark : pal.light;
-        tokens = mode === "oled"
+        tokens = effectiveMode === "oled"
           ? { ...t, bg: "#000000", surface: "#0b0d10", alt: "#12161c", border: "#202630", soft: "#181d25", sec: "#181e27" }
           : t;
       }
@@ -1754,13 +1993,19 @@
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) themeMeta.setAttribute("content", isDark ? tokens.surface : tokens.primary);
       const tBtn = document.getElementById("btn-theme");
-      if (tBtn) tBtn.textContent = mode === "light" ? "🌙" : (mode === "dark" ? "🖤" : "☀️");
+      if (tBtn) tBtn.textContent = requested === "auto" ? "🔄" : (requested === "light" ? "☀️" : (requested === "dark" ? "🌙" : "🖤"));
       renderThemePickers();
     }
     function renderThemePickers() {
       document.querySelectorAll("[data-theme-modes] .mode-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.mode === currentThemeMode);
       });
+      const nowPhase = getDeviceTimePhase();
+      const nowTime = new Date().toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit" });
+      const noteText = currentThemeMode === "auto"
+        ? `🔄 التبديل التلقائي مفعّل حسب توقيت جهازك (${nowTime}) — النمط الحالي: ${nowPhase === "light" ? "نهاري ☀️ (6 صباحاً – 6 مساءً)" : "ليلي 🌙 (6 مساءً – 6 صباحاً)"}`
+        : "يمكنك تفعيل «تلقائي بالوقت» ليتبدل بين الفاتح والليلي تلقائياً مع ساعة جهازك.";
+      document.querySelectorAll("[data-auto-note]").forEach(el => { el.textContent = noteText; });
       const cardsHtml = APP_PALETTES.map(p => {
         const active = currentPaletteId === p.id;
         return `<button type="button" onclick="setThemePalette('${p.id}')" class="palette-card ${active ? "active" : ""}">
@@ -1775,14 +2020,22 @@
       const savedMode = localStorage.getItem(THEME_KEY);
       const savedPal = localStorage.getItem(PALETTE_KEY);
       const savedCustom = localStorage.getItem(CUSTOM_COLOR_KEY);
-      if (["light", "dark", "oled"].includes(savedMode)) currentThemeMode = savedMode;
-      else currentThemeMode = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      if (["auto", "light", "dark", "oled"].includes(savedMode)) currentThemeMode = savedMode;
+      else currentThemeMode = "auto";
       if (savedPal && (savedPal === "custom" || APP_PALETTES.some(p => p.id === savedPal))) currentPaletteId = savedPal;
       if (savedCustom && /^#[a-f\d]{6}$/i.test(savedCustom)) currentCustomColor = savedCustom;
       applyColorTheme();
+      if (!window.__autoThemeTimer) {
+        window.__autoThemeTimer = setInterval(() => {
+          if (currentThemeMode === "auto" && getDeviceTimePhase() !== lastAutoPhase) applyColorTheme();
+        }, 60000);
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && currentThemeMode === "auto" && getDeviceTimePhase() !== lastAutoPhase) applyColorTheme();
+        });
+      }
     }
     function setThemeMode(mode) {
-      currentThemeMode = ["light", "dark", "oled"].includes(mode) ? mode : "light";
+      currentThemeMode = ["auto", "light", "dark", "oled"].includes(mode) ? mode : "auto";
       try { localStorage.setItem(THEME_KEY, currentThemeMode); } catch (e) {}
       applyColorTheme();
     }
@@ -1802,19 +2055,25 @@
       applyColorTheme();
     }
     function resetColorTheme() {
-      currentThemeMode = "light";
+      currentThemeMode = "auto";
       currentPaletteId = "teal";
       currentCustomColor = "#0f766e";
-      try { localStorage.setItem(THEME_KEY, "light"); localStorage.setItem(PALETTE_KEY, "teal"); localStorage.setItem(CUSTOM_COLOR_KEY, "#0f766e"); } catch (e) {}
+      try { localStorage.setItem(THEME_KEY, "auto"); localStorage.setItem(PALETTE_KEY, "teal"); localStorage.setItem(CUSTOM_COLOR_KEY, "#0f766e"); } catch (e) {}
       applyColorTheme();
-      showToast("تمت استعادة الألوان الافتراضية");
+      showToast("تمت استعادة الإضاءة التلقائية والألوان الافتراضية");
     }
     function openThemeModal() { renderThemePickers(); openDialog("theme-modal"); }
     function toggleTheme() {
-      const order = ["light", "dark", "oled"];
+      const order = ["auto", "light", "dark", "oled"];
       const next = order[(order.indexOf(currentThemeMode) + 1) % order.length];
       setThemeMode(next);
-      showToast(next === "light" ? "الوضع النهاري ☀️" : (next === "dark" ? "الوضع الليلي 🌙" : "الوضع الأسود الكامل OLED 🖤"));
+      const msgs = {
+        auto: "الإضاءة التلقائية حسب وقت جهازك 🔄",
+        light: "الوضع النهاري ☀️",
+        dark: "الوضع الليلي 🌙",
+        oled: "الوضع الأسود الكامل OLED 🖤"
+      };
+      showToast(msgs[next]);
     }
 
     function normalizeData(raw) {
@@ -1900,6 +2159,8 @@
       document.getElementById("month-switcher-wrap").classList.toggle("hidden", isSpouse);
       document.getElementById("btn-health-hdr").classList.toggle("hidden", isSpouse);
       document.getElementById("btn-add-hdr").classList.toggle("hidden", isSpouse);
+      const invHdr = document.getElementById("btn-invest-hdr");
+      if (invHdr) invHdr.classList.toggle("hidden", isSpouse);
       if (isSpouse) {
         switchTab("share");
         switchShareSub("spouse");
@@ -1911,8 +2172,9 @@
 
     function switchTab(tab) {
       currentTab = tab;
-      ["overview", "transactions", "budgets", "compare", "finance", "share", "settings"].forEach(t => {
-        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+      ["overview", "transactions", "budgets", "reports", "compare", "finance", "share", "settings"].forEach(t => {
+        const el = document.getElementById("tab-" + t);
+        if (el) el.classList.toggle("hidden", t !== tab);
       });
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
       renderCurrentTab();
@@ -1977,6 +2239,7 @@
       if (currentTab === "overview") renderOverview();
       else if (currentTab === "transactions") renderTransactions();
       else if (currentTab === "budgets") renderBudgets();
+      else if (currentTab === "reports") renderReports();
       else if (currentTab === "compare") renderCompare();
       else if (currentTab === "finance") renderFinance();
       else if (currentTab === "share") renderShare();
@@ -2176,29 +2439,75 @@
       const pendingRec = getPendingRecurring(currentMonth).length;
       document.getElementById("lbl-recurring-pending").textContent = pendingRec ? `🔁 ${pendingRec} ثوابت غير مضافة` : "🔁 كل الثوابت مضافة";
 
+      const invHint = document.getElementById("ov-invest-hint");
+      if (invHint) {
+        const totalGoalsSaved = state.goals.reduce((s, g) => s + g.saved, 0);
+        if (remaining > 0) invHint.textContent = `لديك فائض شهري متاح ${fmtIQD(remaining)}${totalGoalsSaved > 0 ? ` ومدخرات ${fmtIQD(totalGoalsSaved)}` : ""} — احسب العائد المتوقع لاستثمارها!`;
+        else invHint.textContent = "احسب العائد الشهري والسنوي المتوقع لمدخراتك واستكشف فرصاً تناسب ميزانيتك.";
+      }
+
       renderDonutChart(catTotals, spent);
       renderDailyChart(m.transactions, daysInMonth);
+      renderWeeklyChart(m.transactions, daysInMonth);
+      renderBudgetVsActualChart(catTotals);
+      renderMultiMonthChart();
       renderRecentTx(m.transactions);
+    }
+
+    let catChartMode = "donut";
+    let dailyChartMode = "area";
+    function setCatChartMode(mode) {
+      catChartMode = mode === "bars" ? "bars" : "donut";
+      document.querySelectorAll("[data-cat-chart]").forEach(b => b.classList.toggle("active", b.dataset.catChart === catChartMode));
+      renderOverview();
+    }
+    function setDailyChartMode(mode) {
+      dailyChartMode = mode === "bars" ? "bars" : "area";
+      document.querySelectorAll("[data-daily-chart]").forEach(b => b.classList.toggle("active", b.dataset.dailyChart === dailyChartMode));
+      renderOverview();
     }
 
     function renderDonutChart(catTotals, spent) {
       const container = document.getElementById("donut-container"), legend = document.getElementById("donut-legend");
       const entries = Object.entries(catTotals).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
       if (!entries.length || !spent) {
-        container.innerHTML = `<div style="width:150px;height:150px;border-radius:50%;border:10px solid var(--secondary);display:flex;align-items:center;justify-content:center" class="muted">لا توجد مصاريف</div>`;
+        container.innerHTML = `<div style="width:160px;height:160px;border-radius:50%;border:12px solid var(--secondary);display:flex;align-items:center;justify-content:center" class="muted">لا توجد مصاريف</div>`;
         legend.innerHTML = `<p class="muted" style="text-align:center">أضف أول عملية لعرض التوزيع البياني.</p>`;
         return;
       }
-      const r = 64, cx = 84, cy = 84, C = 2 * Math.PI * r; let offset = 0;
+      if (catChartMode === "bars") {
+        const top = entries.slice(0, 8), maxAmt = top[0][1] || 1;
+        container.innerHTML = `<div class="col" style="width:100%;gap:8px">${top.map(([catId, amt]) => {
+          const cat = getCategory(catId), pct = Math.round((amt / spent) * 100), wPct = Math.max(4, Math.round((amt / maxAmt) * 100));
+          return `<button type="button" onclick="filterCategoryAndGo('${catId}')" style="width:100%;text-align:right;display:flex;flex-direction:column;gap:4px">
+            <div class="between" style="font-size:12px"><span class="truncate">${cat.icon} <strong>${escapeHtml(cat.name)}</strong></span><span class="tabular secret-num"><strong>${fmtShort(amt)}</strong> <span class="muted">(${pct}%)</span></span></div>
+            <div class="progress-track" style="height:10px"><div class="progress-fill" style="width:${wPct}%;background:${cat.color}"></div></div>
+          </button>`;
+        }).join("")}</div>`;
+        legend.innerHTML = "";
+        return;
+      }
+      const r = 68, cx = 92, cy = 92, C = 2 * Math.PI * r; let offset = 0;
       const slices = entries.map(([catId, amt]) => {
-        const cat = getCategory(catId), frac = amt / spent, dash = Math.max(2, frac * C - 1.5);
-        const s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${cat.color}" stroke-width="20" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" style="cursor:pointer" onclick="filterCategoryAndGo('${catId}')"><title>${escapeHtml(cat.name)}: ${fmtIQD(amt)} (${Math.round(frac * 100)}%)</title></circle>`;
+        const cat = getCategory(catId), frac = amt / spent, dash = Math.max(2.5, frac * C - 2.2);
+        const s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${cat.color}" stroke-width="22" stroke-linecap="butt" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" style="cursor:pointer;transition:opacity 0.15s" onclick="filterCategoryAndGo('${catId}')"><title>${escapeHtml(cat.name)}: ${fmtIQD(amt)} (${Math.round(frac * 100)}%)</title></circle>`;
         offset += frac * C; return s;
       }).join("");
-      container.innerHTML = `<svg viewBox="0 0 168 168" width="168" height="168"><g transform="rotate(-90 ${cx} ${cy})">${slices}</g><text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="800" class="secret-num">${fmtShort(spent)}</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--muted)" font-size="12">إجمالي الصرف</text></svg>`;
+      const topCat = getCategory(entries[0][0]);
+      container.innerHTML = `<svg viewBox="0 0 184 184" width="184" height="184">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--secondary)" stroke-width="22" opacity="0.35"/>
+        <g transform="rotate(-90 ${cx} ${cy})">${slices}</g>
+        <circle cx="${cx}" cy="${cy}" r="50" fill="var(--surface)"/>
+        <text x="${cx}" y="${cy - 8}" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="800" class="secret-num">${fmtShort(spent)}</text>
+        <text x="${cx}" y="${cy + 9}" text-anchor="middle" fill="var(--muted)" font-size="11">إجمالي الصرف</text>
+        <text x="${cx}" y="${cy + 25}" text-anchor="middle" fill="var(--primary)" font-size="10.5" font-weight="700">${entries.length} أقسام • الأعلى ${topCat.icon}</text>
+      </svg>`;
       legend.innerHTML = entries.map(([catId, amt]) => {
         const cat = getCategory(catId), pct = Math.round((amt / spent) * 100);
-        return `<button onclick="filterCategoryAndGo('${catId}')" class="legend-btn"><span class="row min-w-0" style="gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:${cat.color};flex-shrink:0"></span><span class="truncate">${cat.icon} ${escapeHtml(cat.name)}</span></span><span class="tabular secret-num" style="font-weight:700;flex-shrink:0">${fmtShort(amt)} <span class="muted">(${pct}%)</span></span></button>`;
+        return `<button onclick="filterCategoryAndGo('${catId}')" class="legend-btn" style="flex-direction:column;align-items:stretch;gap:4px">
+          <div class="between"><span class="row min-w-0" style="gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:${cat.color};flex-shrink:0"></span><span class="truncate">${cat.icon} ${escapeHtml(cat.name)}</span></span><span class="tabular secret-num" style="font-weight:700;flex-shrink:0">${fmtShort(amt)} <span class="muted">(${pct}%)</span></span></div>
+          <div class="progress-track" style="height:4px"><div class="progress-fill" style="width:${pct}%;background:${cat.color}"></div></div>
+        </button>`;
       }).join("");
     }
 
@@ -2206,16 +2515,156 @@
       const container = document.getElementById("daily-chart");
       const byDay = Array.from({ length: daysInMonth }, () => 0);
       transactions.forEach(t => { const d = Number((t.date || "").split("-")[2]); if (d >= 1 && d <= daysInMonth) byDay[d - 1] += t.amount; });
-      const maxVal = Math.max(...byDay, 1), peakDay = byDay.indexOf(Math.max(...byDay)) + 1;
-      document.getElementById("lbl-peak-day").textContent = Math.max(...byDay) > 0 ? `أعلى يوم: ${peakDay} (${fmtShort(Math.max(...byDay))})` : "لا يوجد صرف";
-      const w = Math.max(320, daysInMonth * 16), h = 114, barW = 10, gap = (w - 20) / daysInMonth;
-      const bars = byDay.map((val, i) => {
-        const bh = val > 0 ? Math.max(4, Math.round((val / maxVal) * 74)) : 2, x = 10 + i * gap, y = 84 - bh;
-        const fill = val === 0 ? "var(--secondary)" : (val === maxVal ? "var(--warning)" : "var(--primary)");
-        const lbl = ((i + 1) === 1 || (i + 1) % 5 === 0 || (i + 1) === daysInMonth) ? `<text x="${x + barW / 2}" y="104" text-anchor="middle" fill="var(--muted)" font-size="12">${i + 1}</text>` : "";
-        return `<g><rect x="${x.toFixed(1)}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${fill}"><title>يوم ${i + 1}: ${fmtIQD(val)}</title></rect>${lbl}</g>`;
+      const maxVal = Math.max(...byDay, 1), peakVal = Math.max(...byDay), peakDay = byDay.indexOf(peakVal) + 1;
+      const total = byDay.reduce((s, v) => s + v, 0);
+      const activeDays = byDay.filter(v => v > 0).length || 1;
+      const avgVal = total / daysInMonth;
+      document.getElementById("lbl-peak-day").textContent = peakVal > 0 ? `أعلى يوم: ${peakDay} (${fmtShort(peakVal)}) • المتوسط اليومي: ${fmtShort(avgVal)}` : "لا يوجد صرف";
+      const w = Math.max(360, daysInMonth * 17), h = 136, padL = 14, padR = 14, padT = 16, padB = 24, plotH = h - padT - padB;
+      const stepX = (w - padL - padR) / Math.max(1, daysInMonth - 1);
+      const avgY = padT + plotH - (avgVal / maxVal) * plotH;
+      const gridLines = [0, 0.5, 1].map(f => {
+        const gy = padT + plotH * (1 - f);
+        return `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>`;
       }).join("");
-      container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;min-width:300px;height:112px">${bars}</svg>`;
+
+      if (dailyChartMode === "bars") {
+        const barW = Math.max(7, Math.floor((w - padL - padR) / daysInMonth) - 4);
+        const gap = (w - padL - padR) / daysInMonth;
+        const bars = byDay.map((val, i) => {
+          const bh = val > 0 ? Math.max(4, Math.round((val / maxVal) * plotH)) : 2, x = padL + i * gap, y = padT + plotH - bh;
+          const fill = val === 0 ? "var(--secondary)" : (val === peakVal ? "var(--warning)" : "var(--primary)");
+          const lbl = ((i + 1) === 1 || (i + 1) % 5 === 0 || (i + 1) === daysInMonth) ? `<text x="${x + barW / 2}" y="${h - 6}" text-anchor="middle" fill="var(--muted)" font-size="11">${i + 1}</text>` : "";
+          return `<g><rect x="${x.toFixed(1)}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${fill}"><title>يوم ${i + 1}: ${fmtIQD(val)}</title></rect>${lbl}</g>`;
+        }).join("");
+        const avgLine = peakVal > 0 ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${w - padR}" y2="${avgY.toFixed(1)}" stroke="var(--warning)" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.8"/>` : "";
+        container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;min-width:320px;height:136px">${gridLines}${bars}${avgLine}</svg>`;
+        return;
+      }
+
+      const pts = byDay.map((val, i) => ({
+        x: padL + i * stepX,
+        y: padT + plotH - (val / maxVal) * plotH,
+        val,
+        day: i + 1
+      }));
+      const linePath = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+      const dots = pts.filter(p => p.val > 0).map(p => {
+        const isPeak = p.val === peakVal;
+        return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isPeak ? 5 : 3.2}" fill="${isPeak ? "var(--warning)" : "var(--primary)"}" stroke="var(--surface)" stroke-width="1.5"><title>يوم ${p.day}: ${fmtIQD(p.val)}</title></circle>`;
+      }).join("");
+      const xLabels = pts.filter(p => p.day === 1 || p.day % 5 === 0 || p.day === daysInMonth).map(p =>
+        `<text x="${p.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="var(--muted)" font-size="11">${p.day}</text>`
+      ).join("");
+      const avgLine = peakVal > 0 ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${w - padR}" y2="${avgY.toFixed(1)}" stroke="var(--warning)" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.8"/>` : "";
+      container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;min-width:320px;height:136px">
+        <defs><linearGradient id="dailyGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--primary)" stop-opacity="0.32"/><stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/></linearGradient></defs>
+        ${gridLines}
+        <path d="${areaPath}" fill="url(#dailyGrad)"/>
+        <path d="${linePath}" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+        ${avgLine}
+        ${dots}
+        ${xLabels}
+      </svg>`;
+    }
+
+    function renderWeeklyChart(transactions, daysInMonth) {
+      const container = document.getElementById("weekly-chart"), avgEl = document.getElementById("lbl-weekly-avg");
+      const weeks = [
+        { lbl: "الأسبوع 1 (1–7)", sum: 0 },
+        { lbl: "الأسبوع 2 (8–14)", sum: 0 },
+        { lbl: "الأسبوع 3 (15–21)", sum: 0 },
+        { lbl: `الأسبوع 4 (22–${daysInMonth})`, sum: 0 }
+      ];
+      transactions.forEach(t => {
+        const d = Number((t.date || "").split("-")[2]) || 1;
+        const idx = d <= 7 ? 0 : (d <= 14 ? 1 : (d <= 21 ? 2 : 3));
+        weeks[idx].sum += t.amount;
+      });
+      const total = weeks.reduce((s, w) => s + w.sum, 0);
+      const maxW = Math.max(...weeks.map(w => w.sum), 1);
+      if (avgEl) avgEl.textContent = total > 0 ? `المتوسط: ${fmtShort(total / 4)}/أسبوع` : "لا يوجد صرف";
+      if (!total) { container.innerHTML = `<p class="muted" style="text-align:center;padding:12px">أضف مصاريف لعرض التوزيع الأسبوعي.</p>`; return; }
+      container.innerHTML = `<div class="col" style="gap:8px">${weeks.map(w => {
+        const pct = Math.round((w.sum / total) * 100), barPct = Math.max(3, Math.round((w.sum / maxW) * 100));
+        const isPeak = w.sum === maxW;
+        return `<div class="col" style="gap:3px">
+          <div class="between" style="font-size:12px"><span>${w.lbl}</span><span class="tabular secret-num"><strong>${fmtIQD(w.sum)}</strong> <span class="muted">(${pct}%)</span></span></div>
+          <div class="progress-track" style="height:9px"><div class="progress-fill" style="width:${barPct}%;background:${isPeak ? "var(--warning)" : "var(--primary)"}"></div></div>
+        </div>`;
+      }).join("")}</div>`;
+    }
+
+    function renderBudgetVsActualChart(catTotals) {
+      const container = document.getElementById("budget-vs-actual-chart");
+      const rows = state.categories.map(c => ({
+        cat: c,
+        budget: getCategoryBudget(c.id, currentMonth),
+        spent: catTotals[c.id] || 0
+      })).filter(r => r.budget > 0 || r.spent > 0).sort((a, b) => Math.max(b.spent, b.budget) - Math.max(a.spent, a.budget)).slice(0, 6);
+      if (!rows.length) {
+        container.innerHTML = `<p class="muted" style="text-align:center;padding:16px">حدد ميزانيات للأقسام أو أضف مصاريف لعرض مقارنة المخطط بالفعلي.</p>`;
+        return;
+      }
+      const maxVal = Math.max(...rows.map(r => Math.max(r.budget, r.spent)), 1);
+      container.innerHTML = `<div class="col" style="gap:10px">${rows.map(r => {
+        const bPct = Math.round((r.budget / maxVal) * 100);
+        const sPct = Math.round((r.spent / maxVal) * 100);
+        const over = r.budget > 0 && r.spent > r.budget;
+        return `<div class="col" style="gap:4px">
+          <div class="between" style="font-size:12px">
+            <span class="truncate">${r.cat.icon} <strong>${escapeHtml(r.cat.name)}</strong></span>
+            <span class="tabular secret-num" style="color:${over ? "var(--error)" : "var(--text)"}"><strong>${fmtShort(r.spent)}</strong> <span class="muted">/ ${fmtShort(r.budget)}</span></span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <div class="progress-track" style="height:6px"><div class="progress-fill" style="width:${bPct}%;background:var(--muted);opacity:0.45"></div></div>
+            <div class="progress-track" style="height:8px"><div class="progress-fill" style="width:${sPct}%;background:${over ? "var(--error)" : r.cat.color}"></div></div>
+          </div>
+        </div>`;
+      }).join("")}
+      <div class="row wrap muted" style="font-size:11px;gap:12px;margin-top:2px">
+        <span class="row" style="gap:4px"><span style="width:10px;height:6px;border-radius:3px;background:var(--muted);opacity:0.5;display:inline-block"></span>الميزانية المخططة</span>
+        <span class="row" style="gap:4px"><span style="width:10px;height:6px;border-radius:3px;background:var(--primary);display:inline-block"></span>الصرف الفعلي</span>
+        <span class="row" style="gap:4px"><span style="width:10px;height:6px;border-radius:3px;background:var(--error);display:inline-block"></span>تجاوز الميزانية</span>
+      </div></div>`;
+    }
+
+    function renderMultiMonthChart() {
+      const container = document.getElementById("multimonth-chart");
+      const keys = Object.keys(state.months).filter(k => !isMonthEmpty(state.months[k])).sort().slice(-6);
+      if (!keys.length) {
+        container.innerHTML = `<p class="muted" style="text-align:center;padding:16px">سجّل مصاريف شهر واحد على الأقل لعرض المسار الشهري.</p>`;
+        return;
+      }
+      const items = keys.map(k => {
+        const m = getMonthRead(k);
+        const inc = m.salary + m.incentive + m.extra;
+        const sp = m.transactions.reduce((s, t) => s + t.amount, 0);
+        return { key: k, label: ARABIC_MONTHS[(Number(k.split("-")[1]) || 1) - 1].slice(0, 8), inc, sp, net: inc - sp };
+      });
+      const maxVal = Math.max(...items.map(x => Math.max(x.inc, x.sp)), 1);
+      const w = Math.max(320, items.length * 76), h = 156, padT = 18, padB = 34, plotH = h - padT - padB;
+      const slotW = w / items.length;
+      const cols = items.map((it, i) => {
+        const cx = i * slotW + slotW / 2;
+        const incH = Math.max(3, Math.round((it.inc / maxVal) * plotH));
+        const spH = Math.max(3, Math.round((it.sp / maxVal) * plotH));
+        const incY = padT + plotH - incH, spY = padT + plotH - spH;
+        const spColor = it.sp > it.inc && it.inc > 0 ? "var(--error)" : "var(--warning)";
+        return `<g>
+          <rect x="${(cx - 17).toFixed(1)}" y="${incY}" width="15" height="${incH}" rx="4" fill="var(--success)"><title>${formatMonthLabel(it.key)} — الدخل: ${fmtIQD(it.inc)}</title></rect>
+          <rect x="${(cx + 2).toFixed(1)}" y="${spY}" width="15" height="${spH}" rx="4" fill="${spColor}"><title>${formatMonthLabel(it.key)} — الصرف: ${fmtIQD(it.sp)}</title></rect>
+          <text x="${cx.toFixed(1)}" y="${h - 16}" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">${it.label}</text>
+          <text x="${cx.toFixed(1)}" y="${h - 3}" text-anchor="middle" fill="${it.net >= 0 ? "var(--success)" : "var(--error)"}" font-size="10" class="secret-num">${it.net >= 0 ? "+" : "−"}${fmtShort(Math.abs(it.net))}</text>
+        </g>`;
+      }).join("");
+      container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;min-width:290px;height:156px">${cols}</svg>
+        <div class="row wrap muted" style="font-size:11px;gap:12px;justify-content:center">
+          <span class="row" style="gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:var(--success);display:inline-block"></span>الدخل</span>
+          <span class="row" style="gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:var(--warning);display:inline-block"></span>الصرف</span>
+          <span class="row" style="gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:var(--error);display:inline-block"></span>تجاوز الدخل</span>
+        </div>`;
     }
 
     function renderRecentTx(transactions) {
@@ -2226,6 +2675,279 @@
         const cat = getCategory(t.category);
         return `<div class="recent-row"><div class="row min-w-0"><span class="icon-box" style="width:34px;height:34px;font-size:15px;background:${cat.color}22">${cat.icon}</span><div class="min-w-0"><p class="truncate" style="font-weight:700;font-size:13px">${escapeHtml(t.note || cat.name)}</p><p class="muted truncate">${escapeHtml(cat.name)} • ${t.date}${t.approvedFrom ? ` • 💐 ${escapeHtml(t.approvedFrom)}` : ""}</p></div></div><strong class="tabular secret-num" style="flex-shrink:0">${fmtIQD(t.amount)}</strong></div>`;
       }).join("");
+    }
+
+    // =========================================================================
+    // TAB 8: REPORTS & EXPORTS (PDF / EXCEL / WORD / CSV)
+    // =========================================================================
+    let currentReportScope = "month";
+    function setReportScope(scope) {
+      currentReportScope = scope === "all" ? "all" : "month";
+      document.querySelectorAll("[data-rep-scope]").forEach(b => b.classList.toggle("active", b.dataset.repScope === currentReportScope));
+      renderReports();
+    }
+    function buildReportData(scope) {
+      const isAll = scope === "all";
+      const keys = isAll ? Object.keys(state.months).filter(k => !isMonthEmpty(state.months[k])).sort() : [currentMonth];
+      let income = 0, salary = 0, incentive = 0, extra = 0, spent = 0, essential = 0, luxury = 0;
+      const catMap = {};
+      const txs = [];
+      for (const mk of keys) {
+        const m = getMonthRead(mk);
+        salary += m.salary; incentive += m.incentive; extra += m.extra;
+        income += m.salary + m.incentive + m.extra;
+        for (const t of m.transactions) {
+          spent += t.amount;
+          if (t.type === "essential") essential += t.amount; else luxury += t.amount;
+          catMap[t.category] = (catMap[t.category] || 0) + t.amount;
+          txs.push({ ...t, monthKey: mk });
+        }
+      }
+      txs.sort((a, b) => (b.date.localeCompare(a.date) || b.createdAt - a.createdAt));
+      const catRows = state.categories.map(c => {
+        const s = catMap[c.id] || 0;
+        const b = isAll ? keys.reduce((acc, mk) => acc + getCategoryBudget(c.id, mk), 0) : getCategoryBudget(c.id, currentMonth);
+        return { cat: c, spent: s, budget: b, rem: b - s, pct: spent > 0 ? Math.round((s / spent) * 100) : 0 };
+      }).filter(r => r.spent > 0 || r.budget > 0).sort((a, b) => b.spent - a.spent);
+      const goalsSaved = state.goals.reduce((s, g) => s + g.saved, 0);
+      const goalsTarget = state.goals.reduce((s, g) => s + g.target, 0);
+      const debtsOwe = state.debts.filter(d => d.direction === "owe").reduce((s, d) => s + Math.max(0, d.total - d.paid), 0);
+      const debtsOwed = state.debts.filter(d => d.direction === "owed").reduce((s, d) => s + Math.max(0, d.total - d.paid), 0);
+      return {
+        title: isAll ? `التقرير المالي الشامل (${keys.length} أشهر)` : `التقرير المالي — ${formatMonthLabel(currentMonth)}`,
+        scopeLabel: isAll ? `كل الأشهر (${keys.length})` : formatMonthLabel(currentMonth),
+        generatedAt: new Date().toLocaleString("ar-IQ"),
+        income, salary, incentive, extra, spent, remaining: income - spent,
+        saveRate: income > 0 ? Math.round(((income - spent) / income) * 100) : 0,
+        essential, luxury, catRows, txs, goalsSaved, goalsTarget, debtsOwe, debtsOwed
+      };
+    }
+    function renderReports() {
+      const r = buildReportData(currentReportScope);
+      document.getElementById("rep-scope-badge").textContent = r.scopeLabel;
+      document.getElementById("rep-tx-count").textContent = `${r.txs.length} عملية`;
+      document.getElementById("report-kpi-grid").innerHTML = `
+        <div class="card"><span class="muted">إجمالي الدخل</span><p class="kpi-val tabular secret-num" style="color:var(--success)">${fmtIQD(r.income)}</p></div>
+        <div class="card"><span class="muted">إجمالي الصرف</span><p class="kpi-val tabular secret-num">${fmtIQD(r.spent)}</p><p class="muted">أساسي ${fmtShort(r.essential)} • كماليات ${fmtShort(r.luxury)}</p></div>
+        <div class="card"><span class="muted">صافي الفائض / العجز</span><p class="kpi-val tabular secret-num" style="color:${r.remaining >= 0 ? "var(--success)" : "var(--error)"}">${r.remaining >= 0 ? "+" : "−"}${fmtIQD(Math.abs(r.remaining))}</p></div>
+        <div class="card"><span class="muted">نسبة التوفير</span><p class="kpi-val tabular" style="color:${r.saveRate >= 15 ? "var(--success)" : "var(--warning)"}">${r.saveRate}%</p><p class="muted">${r.txs.length} عملية مسجلة</p></div>
+      `;
+      document.getElementById("rep-cat-table-wrap").innerHTML = r.catRows.length
+        ? `<table class="report-table"><thead><tr><th>القسم</th><th>النوع</th><th>الميزانية</th><th>المصروف</th><th>النسبة</th></tr></thead><tbody>${r.catRows.map(x => `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td class="tabular secret-num">${fmtIQD(x.budget)}</td><td class="tabular secret-num" style="font-weight:700;color:${x.budget > 0 && x.spent > x.budget ? "var(--error)" : "inherit"}">${fmtIQD(x.spent)}</td><td class="tabular">${x.pct}%</td></tr>`).join("")}</tbody></table>`
+        : `<p class="muted" style="padding:14px;text-align:center">لا توجد بيانات أقسام في هذه الفترة.</p>`;
+      document.getElementById("rep-finance-summary").innerHTML = `
+        <div class="subcard between"><span>🏦 إجمالي المدخرات في الأهداف (${state.goals.length})</span><strong class="tabular secret-num">${fmtIQD(r.goalsSaved)} / ${fmtIQD(r.goalsTarget)}</strong></div>
+        <div class="subcard between"><span>💳 الديون والأقساط المتبقية عليّ</span><strong class="tabular secret-num" style="color:var(--error)">${fmtIQD(r.debtsOwe)}</strong></div>
+        <div class="subcard between"><span>🤝 مبالغ مستحقة لي عند الآخرين</span><strong class="tabular secret-num" style="color:var(--success)">${fmtIQD(r.debtsOwed)}</strong></div>
+        <div class="subcard between"><span>🔁 المصاريف الثابتة الشهرية</span><strong class="tabular secret-num">${fmtIQD(state.recurring.reduce((s, x) => s + x.amount, 0))}</strong></div>
+      `;
+      document.getElementById("rep-tx-table-wrap").innerHTML = r.txs.length
+        ? `<table class="report-table"><thead><tr><th>التاريخ</th><th>القسم</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th></tr></thead><tbody>${r.txs.map(t => { const c = getCategory(t.category); return `<tr><td class="tabular">${t.date}</td><td>${c.icon} ${escapeHtml(c.name)}</td><td>${t.type === "essential" ? "أساسي" : "كماليات"}</td><td class="tabular secret-num" style="font-weight:700">${fmtIQD(t.amount)}</td><td>${escapeHtml(t.note || "—")}</td></tr>`; }).join("")}</tbody></table>`
+        : `<p class="muted" style="padding:14px;text-align:center">لا توجد عمليات مسجلة في هذه الفترة.</p>`;
+    }
+    function buildPrintableReportHtml(r) {
+      const appName = escapeHtml(state.branding?.name || "صرفياتي");
+      const catRowsHtml = r.catRows.map(x => `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td>${fmtIQD(x.budget)}</td><td><strong>${fmtIQD(x.spent)}</strong></td><td>${fmtIQD(x.rem)}</td><td>${x.pct}%</td></tr>`).join("");
+      const txRowsHtml = r.txs.map(t => { const c = getCategory(t.category); return `<tr><td>${t.date}</td><td>${c.icon} ${escapeHtml(c.name)}</td><td>${t.type === "essential" ? "أساسي" : "كماليات"}</td><td><strong>${fmtIQD(t.amount)}</strong></td><td>${escapeHtml(t.note || "—")}</td></tr>`; }).join("");
+      return `
+        <div style="border-bottom:3px solid #0f766e;padding-bottom:10px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
+          <div><h1 style="margin:0;color:#0f766e">${appName} — ${escapeHtml(r.title)}</h1><p style="margin:4px 0 0;color:#475569;font-size:12px">تاريخ استخراج التقرير: ${escapeHtml(r.generatedAt)}</p></div>
+          <div style="font-size:12px;color:#0f766e;font-weight:700">تقرير محلي خاص 100%</div>
+        </div>
+        <div class="p-kpi-grid">
+          <div class="p-kpi"><div style="font-size:11px;color:#64748b">إجمالي الدخل</div><div style="font-size:15px;font-weight:800;color:#059669">${fmtIQD(r.income)}</div></div>
+          <div class="p-kpi"><div style="font-size:11px;color:#64748b">إجمالي الصرف</div><div style="font-size:15px;font-weight:800">${fmtIQD(r.spent)}</div></div>
+          <div class="p-kpi"><div style="font-size:11px;color:#64748b">الفائض / المتبقي</div><div style="font-size:15px;font-weight:800;color:${r.remaining >= 0 ? "#059669" : "#dc2626"}">${fmtIQD(r.remaining)}</div></div>
+          <div class="p-kpi"><div style="font-size:11px;color:#64748b">نسبة التوفير</div><div style="font-size:15px;font-weight:800">${r.saveRate}%</div></div>
+        </div>
+        <h2>1. ملخص الأساسيات والكماليات والالتزامات</h2>
+        <table>
+          <thead><tr><th>المصروف الأساسي</th><th>الكماليات</th><th>إجمالي التوفير بالأهداف</th><th>الديون والأقساط عليّ</th><th>مستحقات لي</th></tr></thead>
+          <tbody><tr><td>${fmtIQD(r.essential)}</td><td>${fmtIQD(r.luxury)}</td><td>${fmtIQD(r.goalsSaved)}</td><td>${fmtIQD(r.debtsOwe)}</td><td>${fmtIQD(r.debtsOwed)}</td></tr></tbody>
+        </table>
+        <h2>2. توزيع الصرف حسب الأقسام</h2>
+        <table><thead><tr><th>القسم</th><th>النوع</th><th>الميزانية</th><th>المصروف</th><th>المتبقي</th><th>النسبة</th></tr></thead><tbody>${catRowsHtml || '<tr><td colspan="6">لا توجد بيانات</td></tr>'}</tbody></table>
+        <h2>3. جدول العمليات التفصيلي (${r.txs.length} عملية)</h2>
+        <table><thead><tr><th>التاريخ</th><th>القسم</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th></tr></thead><tbody>${txRowsHtml || '<tr><td colspan="5">لا توجد عمليات</td></tr>'}</tbody></table>
+      `;
+    }
+    function exportReportPDF() {
+      const r = buildReportData(currentReportScope);
+      const sheet = document.getElementById("print-report-sheet");
+      sheet.innerHTML = buildPrintableReportHtml(r);
+      showToast("اختر «حفظ بتنسيق PDF / Save as PDF» من نافذة الطباعة 📕");
+      setTimeout(() => { window.print(); }, 180);
+    }
+    function exportReportExcel() {
+      const r = buildReportData(currentReportScope);
+      const xlsHtml = `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl}table{border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #94a3b8;padding:6px 10px;text-align:right}th{background:#0f766e;color:#ffffff;font-weight:bold}</style></head><body>${buildPrintableReportHtml(r)}</body></html>`;
+      const blob = new Blob([xlsHtml], { type: "application/vnd.ms-excel;charset=utf-8" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = `sarfiyati-report-${currentReportScope === "all" ? "all" : currentMonth}.xls`;
+      a.click(); URL.revokeObjectURL(url);
+      showToast("تم تنزيل تقرير Excel (.xls) بنجاح 📗");
+    }
+    function exportReportWord() {
+      const r = buildReportData(currentReportScope);
+      const docHtml = `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl;color:#0f172a}h1{color:#0f766e;font-size:18pt}h2{color:#0f766e;font-size:13pt;border-bottom:1px solid #0f766e;padding-bottom:4px;margin-top:16px}table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:10.5pt}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right}th{background:#f1f5f9;font-weight:bold}.p-kpi-grid{width:100%;margin:10px 0}.p-kpi{border:1px solid #cbd5e1;padding:8px;margin-bottom:6px;background:#f8fafc}</style></head><body>${buildPrintableReportHtml(r)}</body></html>`;
+      const blob = new Blob([docHtml], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = `sarfiyati-report-${currentReportScope === "all" ? "all" : currentMonth}.doc`;
+      a.click(); URL.revokeObjectURL(url);
+      showToast("تم تنزيل تقرير Word (.doc) بنجاح 📘");
+    }
+    function exportReportCSV() {
+      const r = buildReportData(currentReportScope);
+      const header = ["التاريخ", "القسم", "النوع", "المبلغ (د.ع)", "الملاحظة"];
+      const lines = [header, ...r.txs.map(t => { const c = getCategory(t.category); return [t.date, c.name, t.type === "essential" ? "أساسي" : "كماليات", t.amount, (t.note || "").replace(/"/g, '""')]; })]
+        .map(row => row.map(v => `"${String(v)}"`).join(",")).join("\n");
+      const blob = new Blob(["\uFEFF" + lines], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = `sarfiyati-transactions-${currentReportScope === "all" ? "all" : currentMonth}.csv`;
+      a.click(); URL.revokeObjectURL(url);
+      showToast("تم تنزيل ملف CSV بنجاح 📄");
+    }
+
+    // =========================================================================
+    // INCOME-GENERATING INVESTMENTS WINDOW
+    // =========================================================================
+    let investRiskFilter = "all";
+    const INVEST_IDEAS = [
+      { id: "islamic_deposit", icon: "🏦", title: "ودائع وصكوك مصرفية إسلامية", risk: "low", riskLabel: "🟢 منخفض المخاطرة", minCap: 1000000, rateLow: 5, rateHigh: 8, desc: "استثمار مضاربة/مرابحة لدى مصرف مرخّص يعطي عائداً سنوياً شبه ثابت مع إمكانية السحب عند الحاجة.", tip: "مناسب كخطوة أولى لجزء من مدخراتك التي لا تحتاجها لمدة 6–12 شهراً." },
+      { id: "gold_dca", icon: "🪙", title: "الادخار التدريجي بالذهب (سبائك / ليرات)", risk: "low", riskLabel: "🟢 حفظ قيمة وآمن", minCap: 500000, rateLow: 6, rateHigh: 11, desc: "شراء دوري منتظم لسبائك أو ليرات ذهب عيار 21–24 بدون أجور صياغة عالية لحماية القوة الشرائية من التضخم.", tip: "الشراء الشهري بمبلغ ثابت يقلل مخاطرة تقلب السعر." },
+      { id: "ecom_local", icon: "🛍️", title: "متجر إلكتروني متخصص (مبيعات محلية)", risk: "mid", riskLabel: "🟡 دخل شهري متوسط", minCap: 750000, rateLow: 18, rateHigh: 35, desc: "استيراد أو شراء جملة لمنتجات مطلوبة يومياً (إكسسوارات، مستلزمات منزل، عطور) وبيعها بالتوصيل داخل المحافظات.", tip: "ابدأ باختبار 3 منتجات بميزانية صغيرة قبل التوسع." },
+      { id: "div_etf", icon: "📈", title: "صناديق المؤشرات والأسهم الموزّعة للأرباح", risk: "mid", riskLabel: "🟡 نمو + توزيعات", minCap: 1500000, rateLow: 7, rateHigh: 11, desc: "استثمار طويل المدى في صناديق مؤشرات عالمية متوافقة شرعياً (مثل SPUS/HLAL) توزع أرباحاً ربع سنوية وتنمو مركباً.", tip: "تأكد من استخدام وسيط مالي دولي مرخّص ولا تستثمر أموالاً تحتاجها قريباً." },
+      { id: "rental_share", icon: "🏠", title: "عقار مدرّ للإيجار أو شراكة عقارية", risk: "mid", riskLabel: "🟡 دخل إيجاري ثابت", minCap: 25000000, rateLow: 6, rateHigh: 9, desc: "شراء شقة/محل صغير أو الدخول بشراكة موثقة بعقد رسمي لتوليد إيجار شهري ثابت مع ارتفاع قيمة العقار.", tip: "احسب صافي الإيجار بعد الصيانة والضرائب قبل الشراء." },
+      { id: "micro_service", icon: "⚙️", title: "مشروع خدمي صغير أو تأجير معدات", risk: "mid", riskLabel: "🟡 تدفق نقدي يومي", minCap: 3000000, rateLow: 20, rateHigh: 36, desc: "مشاريع ذات طلب مستمر مثل تأجير معدات عمل/تصوير، ماكينة قهوة، أو خدمات صيانة سريعة بدوران رأس مال سريع.", tip: "الموقع والإدارة اليومية هما سر استمرارية الربح." },
+      { id: "digital_assets", icon: "💻", title: "أصول رقمية ومهارات مدرة للدخل", risk: "skill", riskLabel: "🟣 رقمي / بأقل رأس مال", minCap: 250000, rateLow: 25, rateHigh: 60, desc: "تطوير مهارة عالية الطلب (برمجة، تصميم، إعلانات ممولة، متجر منتجات رقمية أو دورات) تحقق دخلاً شهرياً بهامش ربح عالٍ.", tip: "الاستثمار بتعلم مهارة أو أداة عمل غالباً يحقق أعلى عائد مقارنة برأس المال." }
+    ];
+    function syncInvestFromMyData() {
+      const m = getMonthRead(currentMonth);
+      const inc = m.salary + m.incentive + m.extra;
+      const sp = m.transactions.reduce((s, t) => s + t.amount, 0);
+      const surplus = Math.max(0, inc - sp);
+      const savedGoals = state.goals.reduce((s, g) => s + g.saved, 0);
+      document.getElementById("inv-capital").value = savedGoals > 0 ? savedGoals : Math.max(1000000, surplus * 6);
+      document.getElementById("inv-monthly").value = surplus > 0 ? surplus : 250000;
+      renderInvestModal();
+      showToast("تمت تعبئة الأرقام من فائضك ومدخراتك الحالية ✓");
+    }
+    function openInvestModal() {
+      const capEl = document.getElementById("inv-capital");
+      if (!capEl.dataset.touched) {
+        const m = getMonthRead(currentMonth);
+        const surplus = Math.max(0, (m.salary + m.incentive + m.extra) - m.transactions.reduce((s, t) => s + t.amount, 0));
+        const savedGoals = state.goals.reduce((s, g) => s + g.saved, 0);
+        if (savedGoals > 0) capEl.value = savedGoals;
+        if (surplus > 0) document.getElementById("inv-monthly").value = surplus;
+        capEl.dataset.touched = "1";
+      }
+      renderInvestModal();
+      openDialog("invest-modal");
+    }
+    function setInvestRiskFilter(r) {
+      investRiskFilter = r;
+      document.querySelectorAll("#inv-risk-tabs .subtab-btn").forEach(b => b.classList.toggle("active", b.dataset.risk === r));
+      renderInvestModal();
+    }
+    function renderInvestModal() {
+      const cap = Math.max(0, Number(document.getElementById("inv-capital").value) || 0);
+      const monthly = Math.max(0, Number(document.getElementById("inv-monthly").value) || 0);
+      const years = Math.max(1, Number(document.getElementById("inv-years").value) || 3);
+
+      // Emergency fund readiness check
+      const m = getMonthRead(currentMonth);
+      const essSpent = m.transactions.filter(t => t.type === "essential").reduce((s, t) => s + t.amount, 0) || m.transactions.reduce((s, t) => s + t.amount, 0);
+      const emergencyTarget = essSpent * 3;
+      const savedTotal = state.goals.reduce((s, g) => s + g.saved, 0);
+      const readyBox = document.getElementById("invest-readiness-box");
+      if (emergencyTarget > 0) {
+        const ok = (savedTotal + cap) >= emergencyTarget;
+        readyBox.innerHTML = `<div class="between wrap"><span style="font-weight:700;font-size:12px">${ok ? "✅ جاهزيتك المالية ممتازة للاستثمار" : "🛡️ نصيحة أمان قبل الاستثمار"}</span><span class="pill ${ok ? "pill-ok" : "pill-warn"} tabular">احتياطي الطوارئ المقترح (3 أشهر): ${fmtIQD(emergencyTarget)}</span></div><p class="muted">${ok ? "لديك غطاء مالي جيد يتيح لك توجيه الفائض الشهري إلى أصول مدرة للدخل بالتدريج." : "يفضّل تخصيص جزء من فائضك الشهري لبناء صندوق طوارئ أولاً، والبدء باستثمارات منخفضة المخاطرة."}</p>`;
+      } else {
+        readyBox.innerHTML = `<p class="muted">💡 أدخل رأس المال والإضافة الشهرية أدناه لمعرفة العائد الشهري والسنوي التقديري لكل فرصة استثمارية.</p>`;
+      }
+
+      // Compound growth simulation (10% annual benchmark)
+      const rate = 0.10, monthsTotal = years * 12, rMonth = rate / 12;
+      const yearlyPoints = [{ yr: 0, deposited: cap, total: cap }];
+      let bal = cap, dep = cap;
+      for (let mo = 1; mo <= monthsTotal; mo++) {
+        bal = bal * (1 + rMonth) + monthly;
+        dep += monthly;
+        if (mo % 12 === 0) yearlyPoints.push({ yr: mo / 12, deposited: Math.round(dep), total: Math.round(bal) });
+      }
+      const finalTotal = yearlyPoints[yearlyPoints.length - 1].total;
+      const finalProfit = Math.max(0, finalTotal - dep);
+      const estMonthlyPassive = Math.round((finalTotal * rate) / 12);
+      document.getElementById("inv-proj-summary").textContent = `إيداعاتك: ${fmtIQD(dep)} • القيمة المتوقعة بعد ${years} سنوات: ${fmtIQD(finalTotal)} (أرباح تقريبية +${fmtIQD(finalProfit)})`;
+      document.getElementById("inv-monthly-passive").textContent = `دخل شهري تقديري: ${fmtIQD(estMonthlyPassive)}/شهر`;
+      renderInvestGrowthChart(yearlyPoints);
+
+      // Render filtered investment cards
+      const list = INVEST_IDEAS.filter(it => investRiskFilter === "all" || it.risk === investRiskFilter);
+      document.getElementById("invest-cards-list").innerHTML = list.map(it => {
+        const avgRate = (it.rateLow + it.rateHigh) / 200;
+        const baseCap = Math.max(cap, it.minCap);
+        const estMonth = Math.round((baseCap * avgRate) / 12);
+        const estYear = Math.round(baseCap * avgRate);
+        const fitsCap = cap >= it.minCap;
+        const riskCls = it.risk === "low" ? "risk-low" : (it.risk === "mid" ? "risk-mid" : "risk-skill");
+        return `<div class="invest-card">
+          <div class="between">
+            <span style="font-size:20px">${it.icon}</span>
+            <span class="pill ${riskCls}" style="font-size:11px">${it.riskLabel}</span>
+          </div>
+          <p style="font-weight:800;font-size:13.5px">${escapeHtml(it.title)}</p>
+          <p class="muted" style="line-height:1.45">${escapeHtml(it.desc)}</p>
+          <div class="subcard col" style="gap:4px;padding:8px 10px;font-size:11.5px">
+            <div class="between"><span class="muted">العائد السنوي التقديري:</span><strong class="tabular">${it.rateLow}% – ${it.rateHigh}%</strong></div>
+            <div class="between"><span class="muted">رأس مال مقترح للبدء:</span><strong class="tabular" style="color:${fitsCap ? "var(--success)" : "var(--warning)"}">${fmtIQD(it.minCap)} ${fitsCap ? "✓" : ""}</strong></div>
+            <div class="between"><span class="muted">دخل شهري تقديري (${fmtShort(baseCap)}):</span><strong class="tabular" style="color:var(--primary)">~${fmtIQD(estMonth)}/شهر</strong></div>
+            <div class="between"><span class="muted">عائد سنوي تقديري:</span><strong class="tabular">~${fmtIQD(estYear)}/سنة</strong></div>
+          </div>
+          <p class="muted" style="font-size:11px">💡 ${escapeHtml(it.tip)}</p>
+          <button type="button" onclick="addInvestAsGoal('${it.id}')" class="btn btn-outline" style="margin-top:auto">+ أضف كهدف توفير للبدء</button>
+        </div>`;
+      }).join("");
+    }
+    function renderInvestGrowthChart(pts) {
+      const el = document.getElementById("inv-growth-chart");
+      const maxV = Math.max(...pts.map(p => p.total), 1);
+      const w = 520, h = 128, padL = 16, padR = 16, padT = 14, padB = 24, plotH = h - padT - padB;
+      const stepX = (w - padL - padR) / Math.max(1, pts.length - 1);
+      const totPath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${(padL + i * stepX).toFixed(1)},${(padT + plotH - (p.total / maxV) * plotH).toFixed(1)}`).join(" ");
+      const depPath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${(padL + i * stepX).toFixed(1)},${(padT + plotH - (p.deposited / maxV) * plotH).toFixed(1)}`).join(" ");
+      const areaPath = `${totPath} L${(padL + (pts.length - 1) * stepX).toFixed(1)},${(padT + plotH).toFixed(1)} L${padL},${(padT + plotH).toFixed(1)} Z`;
+      const labels = pts.map((p, i) => `<text x="${(padL + i * stepX).toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="var(--muted)" font-size="11">${p.yr === 0 ? "الآن" : `س${p.yr}`}</text>`).join("");
+      const dots = pts.map((p, i) => `<circle cx="${(padL + i * stepX).toFixed(1)}" cy="${(padT + plotH - (p.total / maxV) * plotH).toFixed(1)}" r="3.8" fill="var(--primary)" stroke="var(--surface)" stroke-width="1.5"><title>السنة ${p.yr}: ${fmtIQD(p.total)}</title></circle>`).join("");
+      el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;min-width:280px;height:128px">
+        <defs><linearGradient id="invGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--primary)" stop-opacity="0.30"/><stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/></linearGradient></defs>
+        <path d="${areaPath}" fill="url(#invGrad)"/>
+        <path d="${depPath}" fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-dasharray="4 3"/>
+        <path d="${totPath}" fill="none" stroke="var(--primary)" stroke-width="2.5"/>
+        ${dots}${labels}
+      </svg>`;
+    }
+    function addInvestAsGoal(ideaId) {
+      const it = INVEST_IDEAS.find(x => x.id === ideaId);
+      if (!it) return;
+      const cap = Math.max(0, Number(document.getElementById("inv-capital").value) || 0);
+      state.goals.push({
+        id: genId("goal"),
+        name: `استثمار: ${it.title}`,
+        icon: it.icon,
+        color: "#0f766e",
+        target: Math.max(it.minCap, cap),
+        saved: 0,
+        deadline: "",
+        history: []
+      });
+      saveState();
+      closeDialog("invest-modal");
+      switchTab("finance");
+      switchFinanceSub("goals");
+      showToast(`تمت إضافة «${it.title}» إلى أهداف التوفير 🎯`);
     }
 
     function filterCategoryAndGo(catId) { document.getElementById("tx-filter-cat").value = catId; document.getElementById("tx-filter-type").value = "all"; switchTab("transactions"); }
