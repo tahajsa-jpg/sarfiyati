@@ -1,19 +1,33 @@
-const CACHE_NAME = "sarfiyati-offline-v3.8";
+const CACHE_NAME = "sarfiyati-offline-v3.9";
 const ASSETS = [
   "./",
   "./index.html",
+  "./app.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
-  "./icon-512.png"
+  "./icon-512.png",
+  "./icon-maskable-512.png"
 ];
 
 self.addEventListener("install", (event) => {
-  const tasks = [
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  ];
-  // Chrome 123+ / Safari 27+ Service Worker Static Routing API:
-  // Serves cached app shell directly from C++ Cache Storage WITHOUT cold-booting the SW V8 thread!
+  const precacheTask = caches.open(CACHE_NAME).then(async (cache) => {
+    await Promise.all(ASSETS.map(async (asset) => {
+      try {
+        const resp = await fetch(new Request(asset, { cache: "reload" }));
+        if (resp && resp.status === 200) {
+          await cache.put(asset, resp.clone());
+          if (asset === "./index.html") {
+            await cache.put("./", resp.clone());
+          }
+        }
+      } catch (e) {}
+    }));
+  });
+
+  const tasks = [precacheTask];
+
+  // Static Routing API: bypass SW V8 cold-boot when worker is not running
   if (typeof event.addRoutes === "function") {
     try {
       const p = event.addRoutes([
@@ -22,17 +36,22 @@ self.addEventListener("install", (event) => {
           source: "network"
         },
         {
-          condition: { requestMode: "navigate" },
+          condition: { runningStatus: "not-running", urlPattern: { search: "" }, requestMode: "navigate" },
           source: { cacheName: CACHE_NAME }
         },
         {
-          condition: { requestDestination: "image" },
+          condition: { runningStatus: "not-running", urlPattern: { pathname: "*/app.js", search: "" } },
+          source: { cacheName: CACHE_NAME }
+        },
+        {
+          condition: { runningStatus: "not-running", requestDestination: "image" },
           source: { cacheName: CACHE_NAME }
         }
       ]);
       if (p && typeof p.catch === "function") tasks.push(p.catch(() => {}));
     } catch (e) {}
   }
+
   event.waitUntil(Promise.all(tasks).then(() => self.skipWaiting()));
 });
 
@@ -61,7 +80,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Fallback instant Cache-First + Background Revalidation for browsers without Static Routing API
+  // Instant Cache-First + Background Revalidation (Stale-While-Revalidate)
   const isDoc = req.mode === "navigate" || req.destination === "document" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
@@ -71,7 +90,10 @@ self.addEventListener("fetch", (event) => {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(req, clone.clone());
-            if (isDoc) cache.put("./index.html", clone);
+            if (isDoc) {
+              cache.put("./index.html", clone.clone());
+              cache.put("./", clone);
+            }
           });
         }
         return resp;
