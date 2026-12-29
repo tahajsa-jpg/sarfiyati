@@ -1,4 +1,4 @@
-const CACHE_NAME = "sarfiyati-offline-v3.6";
+const CACHE_NAME = "sarfiyati-offline-v3.7";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,32 +22,42 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const req = event.request;
-  const isDoc = req.mode === "navigate" || req.destination === "document" || req.url.endsWith("/") || req.url.endsWith(".html");
-  if (isDoc) {
-    event.respondWith(
-      fetch(req).then((resp) => {
-        if (resp && resp.status === 200) {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        }
-        return resp;
-      }).catch(() => caches.match(req).then((c) => c || caches.match("./index.html")))
-    );
+  const url = new URL(req.url);
+
+  // Never cache version.json — always check network live for updates
+  if (url.pathname.endsWith("/version.json") || url.pathname.endsWith("version.json")) {
+    event.respondWith(fetch(req, { cache: "no-store" }));
     return;
   }
+
+  // Instant Cache-First + Background Revalidation (Stale-While-Revalidate) for HTML & assets
+  // Eliminates the slow PWA splash screen wait when launching the app!
+  const isDoc = req.mode === "navigate" || req.destination === "document" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
+      const fallbackCached = cached || (isDoc ? caches.match("./index.html") : null);
       const networkFetch = fetch(req).then((resp) => {
-        if (resp && resp.status === 200 && resp.type === "basic") {
+        if (resp && resp.status === 200 && (resp.type === "basic" || resp.type === "cors")) {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(req, clone.clone());
+            if (isDoc) cache.put("./index.html", clone);
+          });
         }
         return resp;
-      }).catch(() => cached);
-      return cached || networkFetch;
+      }).catch(() => fallbackCached);
+
+      event.waitUntil(networkFetch.catch(() => {}));
+      return fallbackCached ? Promise.resolve(fallbackCached).then((c) => c || networkFetch) : networkFetch;
     })
   );
 });

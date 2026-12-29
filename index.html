@@ -314,6 +314,13 @@
     .ai-chip { padding: 5px 10px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text); transition: border-color 0.15s, background 0.15s; }
     .ai-chip:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
     .ai-answer-box { background: var(--surface); border: 1px solid var(--primary-border); border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.65; }
+    .btn-voice { background: var(--surface-alt); border: 1px solid var(--border); color: var(--text); }
+    .btn-voice:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-voice.listening { background: #dc2626 !important; color: #ffffff !important; border-color: #dc2626 !important; animation: voicePulse 1.1s infinite; }
+    @keyframes voicePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); } 50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); } }
+    .banner-update { border: 1.5px solid var(--success); background: linear-gradient(135deg, rgba(5, 150, 105, 0.12), var(--surface)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .net-pill { cursor: pointer; border: 1px solid var(--border); transition: opacity 0.15s; }
+    .net-pill:hover { opacity: 0.85; }
     .print-only { display: none; }
     @media print {
       body { background: #ffffff !important; color: #0f172a !important; }
@@ -451,10 +458,10 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v3</span>
-            <span class="pill" title="لا يوجد أي اتصال بالإنترنت أو أي خادم خارجي">🛡️ محلي 100%</span>
+            <span class="pill">v3.7</span>
+            <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
-          <p id="header-subtitle" class="muted truncate">مستقل بدون إنترنت • بيانات خاصة بجهازك فقط</p>
+          <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
         </div>
       </div>
 
@@ -483,6 +490,18 @@
       </div>
     </header>
 
+    <!-- Live App Update Banner (shown automatically when a newer version is fetched in background) -->
+    <div id="update-banner" class="card banner-update hidden">
+      <div class="min-w-0">
+        <p id="update-banner-title" style="font-weight:800;font-size:13px">✨ يتوفر تحديث جديد لتطبيق صرفياتي!</p>
+        <p id="update-banner-desc" class="muted">اضغط «تحديث الآن» للحصول على أحدث الميزات بدون فقدان أي من بياناتك.</p>
+      </div>
+      <div class="row" style="gap:8px">
+        <button type="button" onclick="applyPendingUpdate()" class="btn btn-ok">⚡ تحديث الآن</button>
+        <button type="button" onclick="document.getElementById('update-banner').classList.add('hidden')" class="btn btn-outline">لاحقاً</button>
+      </div>
+    </div>
+
     <!-- Spouse Contributor Mode Banner (only shown if opened in Spouse Mode) -->
     <div id="spouse-mode-banner" class="card banner-spouse hidden">
       <div class="min-w-0">
@@ -507,23 +526,32 @@
 
     <!-- TAB 1: OVERVIEW -->
     <section id="tab-overview" class="col" style="gap:14px">
-      <!-- Smart Natural-Language Quick Add with Auto-Categorization -->
+      <!-- Smart Natural-Language & Voice Command Quick Add -->
       <div class="card smart-add-card col" style="gap:10px">
         <div class="between wrap">
           <div class="row min-w-0" style="gap:8px">
             <span style="font-size:20px">⚡</span>
             <div class="min-w-0">
-              <h2 style="font-size:14px">إدخال ذكي وتبويب تلقائي</h2>
-              <p class="muted">اكتب المبلغ ومكان الصرف (مثلاً: «25 الف مطعم كباب» أو «15000 بنزين» أو «90 الف مولدة») وهو يبوّبها تلقائياً</p>
+              <h2 style="font-size:14px">إدخال ذكي + أوامر صوتية وتبويب تلقائي</h2>
+              <p class="muted">اكتب أو احچي بالمايك (مثلاً: «خمسة وعشرين ألف مطعم كباب» أو «15000 بنزين» أو «90 الف مولدة»)</p>
             </div>
           </div>
-          <span class="pill">🤖 يتعلّم من اختياراتك</span>
+          <label class="row" style="font-size:11.5px;cursor:pointer;gap:5px">
+            <input id="voice-auto-save" type="checkbox" style="width:auto" />
+            <span class="muted" style="font-weight:700">حفظ تلقائي بعد الصوت</span>
+          </label>
         </div>
 
         <form onsubmit="submitSmartExpense(event)" class="row wrap" style="gap:8px">
-          <input id="smart-input" type="text" oninput="onSmartInputChange()" placeholder="مثال: 25 الف مسواق • 15000 بنزين محطة • 40 الف صيدلية..." style="flex:1;min-width:200px;font-weight:600" autocomplete="off" />
-          <button type="submit" id="smart-submit-btn" class="btn btn-primary" style="padding:10px 16px;flex-shrink:0">⚡ حفظ وتبويب</button>
+          <button type="button" id="btn-voice-smart" onclick="toggleVoiceEntry('smart')" class="btn btn-voice" style="padding:10px 13px;flex-shrink:0" title="أمر صوتي بالعراقي">🎤 صوتي</button>
+          <input id="smart-input" type="text" oninput="onSmartInputChange()" placeholder="اضغط 🎤 واحچي أو اكتب: 25 الف مسواق • 15000 بنزين..." style="flex:1;min-width:170px;font-weight:600" autocomplete="off" />
+          <button type="submit" id="smart-submit-btn" class="btn btn-primary" style="padding:10px 15px;flex-shrink:0">⚡ حفظ</button>
         </form>
+
+        <div id="voice-status-bar" class="subcard between hidden" style="border:1px solid #dc2626;padding:8px 12px">
+          <span id="voice-status-text" style="font-size:12px;font-weight:700;color:#dc2626">🎙️ جاري الاستماع... تكلّم الآن</span>
+          <button type="button" onclick="stopVoiceEntry()" class="btn btn-outline" style="padding:4px 10px">إيقاف</button>
+        </div>
 
         <div id="smart-preview" class="smart-preview hidden">
           <div class="row wrap min-w-0" style="gap:8px">
@@ -1030,7 +1058,7 @@
           <h2>ضوابط الصرف الذكية</h2>
           <div>
             <label for="set-micro-limit" class="field-label">حد النثريات الصغيرة (د.ع)</label>
-            <input id="set-micro-limit" type="number" min="0" step="1000" class="tabular" />
+            <input id="set-micro-limit" type="number" inputmode="numeric" min="0" step="any" class="tabular" />
           </div>
           <div>
             <label for="set-lux-limit" class="field-label">الحد الأقصى لنسبة الكماليات (%)</label>
@@ -1264,7 +1292,8 @@
             <button type="button" onclick="askAiReport('كم تصرف على النثريات بالسنة؟')" class="ai-chip">النثريات السنوية</button>
           </div>
           <form onsubmit="submitAiQuestion(event)" class="row wrap" style="gap:6px">
-            <input id="ai-q-input" type="text" placeholder="اكتب سؤالك هنا (مثلاً: شكد صرفت على الأكل؟ أو شلون أقلل مصاريفي؟)" style="flex:1;min-width:180px" />
+            <button type="button" id="btn-voice-ai" onclick="toggleVoiceEntry('ai')" class="btn btn-voice" style="padding:9px 11px;flex-shrink:0" title="اسأل المحلل بالصوت">🎤</button>
+            <input id="ai-q-input" type="text" placeholder="احچي أو اكتب سؤالك هنا (مثلاً: شكد صرفت على الأكل؟)" style="flex:1;min-width:160px" />
             <button type="submit" class="btn btn-primary" style="flex-shrink:0">تحليل ←</button>
           </form>
           <div id="ai-answer-box" class="ai-answer-box hidden"></div>
@@ -1346,13 +1375,16 @@
     <form id="tx-form" onsubmit="saveTransaction(event)" class="dialog-body">
       <div class="between">
         <h3 id="tx-modal-title">إضافة صرف جديد</h3>
-        <button type="button" onclick="closeDialog('tx-modal')" class="btn-ghost">✕</button>
+        <div class="row" style="gap:6px">
+          <button type="button" id="btn-voice-modal" onclick="toggleVoiceEntry('modal')" class="btn btn-voice" style="padding:6px 10px" title="إملاء المبلغ والمكان بالصوت">🎤 بالصوت</button>
+          <button type="button" onclick="closeDialog('tx-modal')" class="btn-ghost">✕</button>
+        </div>
       </div>
       <input type="hidden" id="tx-id" />
       <input type="hidden" id="tx-approve-ref" />
       <div>
         <label for="tx-amount" class="field-label">المبلغ (دينار عراقي)</label>
-        <input id="tx-amount" type="number" min="250" step="250" required placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
+        <input id="tx-amount" type="number" inputmode="numeric" min="1" step="any" required placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
         <div class="quick-amts">
           <button type="button" onclick="addQuickAmount('tx-amount',1000)">+1 ألف</button>
           <button type="button" onclick="addQuickAmount('tx-amount',5000)">+5 آلاف</button>
@@ -1396,7 +1428,7 @@
       <input type="hidden" id="sp-id" />
       <div>
         <label for="sp-amount" class="field-label">المبلغ (دينار عراقي)</label>
-        <input id="sp-amount" type="number" min="250" step="250" required placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
+        <input id="sp-amount" type="number" inputmode="numeric" min="1" step="any" required placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
         <div class="quick-amts">
           <button type="button" onclick="addQuickAmount('sp-amount',1000)">+1 ألف</button>
           <button type="button" onclick="addQuickAmount('sp-amount',5000)">+5 آلاف</button>
@@ -1423,9 +1455,9 @@
         <h3>تعديل الدخل الشهري (<span id="inc-month-lbl"></span>)</h3>
         <button type="button" onclick="closeDialog('income-modal')" class="btn-ghost">✕</button>
       </div>
-      <div><label for="inc-salary" class="field-label">الراتب الأساسي (د.ع)</label><input id="inc-salary" type="number" min="0" step="1000" required class="tabular" /></div>
-      <div><label for="inc-incentive" class="field-label">حوافز / أرباح (د.ع)</label><input id="inc-incentive" type="number" min="0" step="1000" required class="tabular" /></div>
-      <div><label for="inc-extra" class="field-label">دخل إضافي (د.ع)</label><input id="inc-extra" type="number" min="0" step="1000" required class="tabular" /></div>
+      <div><label for="inc-salary" class="field-label">الراتب الأساسي (د.ع)</label><input id="inc-salary" type="number" inputmode="numeric" min="0" step="any" required class="tabular" /></div>
+      <div><label for="inc-incentive" class="field-label">حوافز / أرباح (د.ع)</label><input id="inc-incentive" type="number" inputmode="numeric" min="0" step="any" required class="tabular" /></div>
+      <div><label for="inc-extra" class="field-label">دخل إضافي (د.ع)</label><input id="inc-extra" type="number" inputmode="numeric" min="0" step="any" required class="tabular" /></div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('income-modal')" class="btn btn-outline">إلغاء</button>
         <button type="submit" class="btn btn-primary">حفظ الدخل</button>
@@ -1450,7 +1482,7 @@
       </div>
       <div>
         <label for="cat-budget" class="field-label">الميزانية الشهرية (د.ع)</label>
-        <input id="cat-budget" type="number" min="0" step="5000" required class="tabular" />
+        <input id="cat-budget" type="number" inputmode="numeric" min="0" step="any" required class="tabular" />
         <div id="cat-budget-scope-wrap" class="col" style="gap:6px;margin-top:8px">
           <label class="row" style="font-size:12px;cursor:pointer"><input type="radio" name="cat-budget-scope" value="month" checked style="width:auto" /><span>لهذا الشهر فقط (<span id="cat-scope-month"></span>)</span></label>
           <label class="row" style="font-size:12px;cursor:pointer"><input type="radio" name="cat-budget-scope" value="global" style="width:auto" /><span>الميزانية الافتراضية لكل الأشهر القادمة</span></label>
@@ -1471,22 +1503,43 @@
   </div></div>
 
   <div id="goal-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('goal-modal')"><div class="modal-panel">
-    <form onsubmit="saveGoal(event)" class="dialog-body">
+    <form onsubmit="saveGoal(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="goal-modal-title">🏦 هدف ادخار جديد</h3>
         <button type="button" onclick="closeDialog('goal-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="goal-id" />
       <div style="display:grid;grid-template-columns:72px 1fr;gap:10px">
-        <div><label for="goal-icon" class="field-label">الرمز</label><input id="goal-icon" type="text" maxlength="4" value="🎯" required style="text-align:center;font-size:18px" /></div>
-        <div><label for="goal-name" class="field-label">اسم الهدف</label><input id="goal-name" type="text" required placeholder="مثال: صندوق طوارئ، سيارة، سفر..." /></div>
+        <div><label for="goal-icon" class="field-label">الرمز</label><input id="goal-icon" type="text" maxlength="4" value="🎯" style="text-align:center;font-size:18px" /></div>
+        <div><label for="goal-name" class="field-label">اسم الهدف</label><input id="goal-name" type="text" placeholder="مثال: صندوق طوارئ، سيارة، سفر..." /></div>
       </div>
       <div class="grid-2">
-        <div><label for="goal-target" class="field-label">المبلغ المستهدف (د.ع)</label><input id="goal-target" type="number" min="1000" step="10000" required class="tabular" /></div>
-        <div><label for="goal-saved" class="field-label">المدخر حالياً (د.ع)</label><input id="goal-saved" type="number" min="0" step="5000" value="0" required class="tabular" /></div>
+        <div>
+          <label for="goal-target" class="field-label">المبلغ المستهدف (د.ع)</label>
+          <input id="goal-target" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 1000000" class="tabular" />
+          <div class="quick-amts">
+            <button type="button" onclick="addQuickAmount('goal-target',50000)">+50 ألف</button>
+            <button type="button" onclick="addQuickAmount('goal-target',250000)">+250 ألف</button>
+            <button type="button" onclick="addQuickAmount('goal-target',1000000)">+1 مليون</button>
+          </div>
+        </div>
+        <div>
+          <label for="goal-saved" class="field-label">المدخر حالياً (د.ع)</label>
+          <input id="goal-saved" type="text" inputmode="numeric" autocomplete="off" value="0" placeholder="0" class="tabular" />
+          <div class="quick-amts">
+            <button type="button" onclick="addQuickAmount('goal-saved',25000)">+25 ألف</button>
+            <button type="button" onclick="addQuickAmount('goal-saved',100000)">+100 ألف</button>
+          </div>
+        </div>
       </div>
       <div class="grid-2">
-        <div><label for="goal-deadline" class="field-label">التاريخ المستهدف (اختياري)</label><input id="goal-deadline" type="date" class="tabular" /></div>
+        <div>
+          <label for="goal-deadline" class="field-label">التاريخ المستهدف (اختياري)</label>
+          <div class="row" style="gap:6px">
+            <input id="goal-deadline" type="date" class="tabular" style="flex:1" />
+            <button type="button" onclick="document.getElementById('goal-deadline').value=''" class="btn-ghost" title="مسح التاريخ" style="padding:6px 8px">✕</button>
+          </div>
+        </div>
         <div><label for="goal-color" class="field-label">اللون</label><input id="goal-color" type="color" value="#0f766e" style="height:40px;padding:3px" /></div>
       </div>
       <div class="row" style="justify-content:flex-end">
@@ -1497,14 +1550,23 @@
   </div></div>
 
   <div id="goal-move-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('goal-move-modal')"><div class="modal-panel" style="width:min(94vw,380px)">
-    <form onsubmit="submitGoalMove(event)" class="dialog-body">
+    <form onsubmit="submitGoalMove(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="gm-title">إيداع في الهدف</h3>
         <button type="button" onclick="closeDialog('goal-move-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="gm-goal-id" />
       <input type="hidden" id="gm-type" value="deposit" />
-      <div><label for="gm-amount" class="field-label">المبلغ (د.ع)</label><input id="gm-amount" type="number" min="1000" step="1000" required class="tabular" style="font-size:16px;font-weight:800" /></div>
+      <div>
+        <label for="gm-amount" class="field-label">المبلغ (د.ع)</label>
+        <input id="gm-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 50000" class="tabular" style="font-size:16px;font-weight:800" />
+        <div class="quick-amts">
+          <button type="button" onclick="addQuickAmount('gm-amount',10000)">+10 آلاف</button>
+          <button type="button" onclick="addQuickAmount('gm-amount',25000)">+25 ألف</button>
+          <button type="button" onclick="addQuickAmount('gm-amount',50000)">+50 ألف</button>
+          <button type="button" onclick="addQuickAmount('gm-amount',100000)">+100 ألف</button>
+        </div>
+      </div>
       <div><label for="gm-note" class="field-label">ملاحظة (اختياري)</label><input id="gm-note" type="text" placeholder="مثال: توفير من راتب الشهر" /></div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('goal-move-modal')" class="btn btn-outline">إلغاء</button>
@@ -1529,12 +1591,12 @@
         </div>
       </div>
       <div class="grid-2">
-        <div><label for="debt-total" class="field-label">إجمالي المبلغ (د.ع)</label><input id="debt-total" type="number" min="1000" step="10000" required class="tabular" /></div>
-        <div><label for="debt-paid" class="field-label">المدفوع لحد الآن (د.ع)</label><input id="debt-paid" type="number" min="0" step="10000" value="0" required class="tabular" /></div>
+        <div><label for="debt-total" class="field-label">إجمالي المبلغ (د.ع)</label><input id="debt-total" type="number" inputmode="numeric" min="1" step="any" required class="tabular" /></div>
+        <div><label for="debt-paid" class="field-label">المدفوع لحد الآن (د.ع)</label><input id="debt-paid" type="number" inputmode="numeric" min="0" step="any" value="0" required class="tabular" /></div>
       </div>
       <div class="grid-2">
-        <div><label for="debt-monthly" class="field-label">القسط الشهري (د.ع)</label><input id="debt-monthly" type="number" min="0" step="5000" value="0" required class="tabular" /></div>
-        <div><label for="debt-day" class="field-label">يوم الاستحقاق بالشهر</label><input id="debt-day" type="number" min="1" max="28" value="1" required class="tabular" /></div>
+        <div><label for="debt-monthly" class="field-label">القسط الشهري (د.ع)</label><input id="debt-monthly" type="number" inputmode="numeric" min="0" step="any" value="0" required class="tabular" /></div>
+        <div><label for="debt-day" class="field-label">يوم الاستحقاق بالشهر</label><input id="debt-day" type="number" inputmode="numeric" min="1" max="28" value="1" required class="tabular" /></div>
       </div>
       <div><label for="debt-note" class="field-label">ملاحظة (اختياري)</label><input id="debt-note" type="text" placeholder="مثال: رقم العقد أو اسم الشخص" /></div>
       <div class="row" style="justify-content:flex-end">
@@ -1551,7 +1613,7 @@
         <button type="button" onclick="closeDialog('debt-pay-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="dp-debt-id" />
-      <div><label for="dp-amount" class="field-label">مبلغ الدفعة (د.ع)</label><input id="dp-amount" type="number" min="250" step="250" required class="tabular" style="font-size:16px;font-weight:800" /></div>
+      <div><label for="dp-amount" class="field-label">مبلغ الدفعة (د.ع)</label><input id="dp-amount" type="number" inputmode="numeric" min="1" step="any" required class="tabular" style="font-size:16px;font-weight:800" /></div>
       <div><label for="dp-date" class="field-label">التاريخ</label><input id="dp-date" type="date" required class="tabular" /></div>
       <label id="dp-log-tx-wrap" class="subcard row" style="font-size:12px;cursor:pointer">
         <input id="dp-log-tx" type="checkbox" checked style="width:auto" />
@@ -1573,8 +1635,8 @@
       <input type="hidden" id="rec-id" />
       <div><label for="rec-title" class="field-label">الوصف</label><input id="rec-title" type="text" required /></div>
       <div class="grid-2">
-        <div><label for="rec-amount" class="field-label">المبلغ (د.ع)</label><input id="rec-amount" type="number" min="250" step="250" required class="tabular" /></div>
-        <div><label for="rec-day" class="field-label">يوم الاستحقاق</label><input id="rec-day" type="number" min="1" max="28" value="1" required class="tabular" /></div>
+        <div><label for="rec-amount" class="field-label">المبلغ (د.ع)</label><input id="rec-amount" type="number" inputmode="numeric" min="1" step="any" required class="tabular" /></div>
+        <div><label for="rec-day" class="field-label">يوم الاستحقاق</label><input id="rec-day" type="number" inputmode="numeric" min="1" max="28" value="1" required class="tabular" /></div>
       </div>
       <div><label for="rec-category" class="field-label">القسم</label><select id="rec-category" required></select></div>
       <div class="row" style="justify-content:flex-end">
@@ -1730,11 +1792,11 @@
       <div class="grid-3">
         <div>
           <label for="inv-capital" class="field-label">رأس المال المتاح (د.ع)</label>
-          <input id="inv-capital" type="number" min="0" step="250000" value="3000000" oninput="renderInvestModal()" class="tabular" />
+          <input id="inv-capital" type="number" inputmode="numeric" min="0" step="any" value="3000000" oninput="renderInvestModal()" class="tabular" />
         </div>
         <div>
           <label for="inv-monthly" class="field-label">إضافة شهرية (د.ع)</label>
-          <input id="inv-monthly" type="number" min="0" step="50000" value="250000" oninput="renderInvestModal()" class="tabular" />
+          <input id="inv-monthly" type="number" inputmode="numeric" min="0" step="any" value="250000" oninput="renderInvestModal()" class="tabular" />
         </div>
         <div>
           <label for="inv-years" class="field-label">المدة (بالسنوات)</label>
@@ -1778,6 +1840,50 @@
 
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('invest-modal')" class="btn btn-primary">إغلاق</button>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- Online Connectivity & Auto-Update Modal (Zero Personal Data Sent) -->
+  <div id="net-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('net-modal')"><div class="modal-panel" style="width:min(94vw,440px)">
+    <div class="dialog-body">
+      <div class="between">
+        <h3>🌐 وضعية الإنترنت والتحديثات المباشرة</h3>
+        <button type="button" onclick="closeDialog('net-modal')" class="btn-ghost">✕</button>
+      </div>
+
+      <div class="subcard col" style="gap:6px">
+        <div class="between">
+          <span style="font-weight:700;font-size:12.5px">حالة الاتصال الحالية</span>
+          <span id="net-modal-status" class="pill"></span>
+        </div>
+        <div class="between">
+          <span class="muted">الإصدار المثبّت حالياً</span>
+          <strong id="net-modal-version" class="tabular">v3.7</strong>
+        </div>
+        <div class="between">
+          <span class="muted">آخر فحص للتحديثات</span>
+          <span id="net-modal-lastcheck" class="muted">لم يُفحص بعد</span>
+        </div>
+      </div>
+
+      <label class="subcard row" style="font-size:12.5px;cursor:pointer;gap:10px">
+        <input id="net-online-toggle" type="checkbox" checked onchange="toggleOnlineMode()" style="width:auto" />
+        <div>
+          <p style="font-weight:700">تفعيل وضعية الإنترنت المباشر (موصى به)</p>
+          <p class="muted">يتصل التطبيق تلقائياً بالإنترنت لفحص التحديثات الجديدة وتشغيل الأوامر الصوتية، ويفتح فوراً من الكاش بدون تأخير.</p>
+        </div>
+      </label>
+
+      <div class="subcard col" style="gap:5px;border-inline-start:4px solid var(--success)">
+        <p style="font-weight:800;font-size:12.5px;color:var(--success)">🛡️ ضمان السرية والخصوصية 100%</p>
+        <p class="muted" style="line-height:1.55">الاتصال بالإنترنت يُستخدم <strong>للقراءة فقط</strong> (جلب تحديثات واجهة التطبيق وتشغيل المايكروفون للأوامر الصوتية). <strong>ولا رقم واحد</strong> من رواتبك أو مصاريفك أو ديونك أو رمز الـ PIN يغادر جهازك أبداً.</p>
+      </div>
+
+      <div class="row wrap" style="justify-content:space-between">
+        <button type="button" onclick="checkForAppUpdate(true)" class="btn btn-outline">🔄 فحص التحديثات الآن</button>
+        <button type="button" id="btn-apply-update-modal" onclick="applyPendingUpdate()" class="btn btn-ok hidden">⚡ تطبيق التحديث</button>
+        <button type="button" onclick="closeDialog('net-modal')" class="btn btn-primary">حسناً</button>
       </div>
     </div>
   </div></div>
@@ -1929,41 +2035,216 @@
     let pendingEncryptedEnvelope = null;
 
     // =========================================================================
-    // Offline Home-Screen Icon & Install Helper (Zero Cloud / Zero Google)
+    // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    function buildAppIconsAndManifest() {
-      try {
-        const c = document.createElement("canvas");
-        c.width = 192; c.height = 192;
-        const ctx = c.getContext("2d");
-        const grad = ctx.createLinearGradient(0, 0, 192, 192);
-        grad.addColorStop(0, "#0f766e"); grad.addColorStop(1, "#064e3b");
-        ctx.fillStyle = grad;
-        ctx.beginPath(); ctx.roundRect(0, 0, 192, 192, 44); ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.16)";
-        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 7;
-        ctx.beginPath(); ctx.roundRect(36, 58, 120, 86, 20); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 7; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(52, 58); ctx.lineTo(52, 48); ctx.quadraticCurveTo(52, 34, 66, 34);
-        ctx.lineTo(122, 34); ctx.quadraticCurveTo(136, 34, 136, 48); ctx.lineTo(136, 58); ctx.stroke();
-        ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.roundRect(112, 86, 48, 30, 12); ctx.fill();
-        ctx.fillStyle = "#064e3b"; ctx.beginPath(); ctx.arc(130, 101, 6.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(76, 101, 16, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#064e3b"; ctx.lineWidth = 4.5;
-        ctx.beginPath(); ctx.moveTo(70, 101); ctx.lineTo(82, 101); ctx.moveTo(76, 95); ctx.lineTo(76, 107); ctx.stroke();
-        const pngUrl = c.toDataURL("image/png");
-        const appleLink = document.getElementById("apple-icon-link");
-        if (appleLink) appleLink.href = pngUrl;
-      } catch (e) {}
+    const APP_VERSION = "3.7";
+    const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
+    let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
+    let swRegistration = null;
+    let waitingSwWorker = null;
+    let remoteUpdateInfo = null;
+    let swReloading = false;
 
+    function updateConnectivityUI() {
+      const isOnline = navigator.onLine;
+      const pill = document.getElementById("net-status-pill");
+      const sub = document.getElementById("header-subtitle");
+      const modalStatus = document.getElementById("net-modal-status");
+      const toggle = document.getElementById("net-online-toggle");
+      const verEl = document.getElementById("net-modal-version");
+      if (verEl) verEl.textContent = "v" + APP_VERSION;
+      if (toggle) toggle.checked = onlineModeEnabled;
+
+      if (!onlineModeEnabled) {
+        if (pill) { pill.textContent = "🔒 وضع محلي فقط"; pill.className = "pill net-pill"; }
+        if (modalStatus) { modalStatus.textContent = "🔒 وضع أوفلاين (بناءً على اختيارك)"; modalStatus.className = "pill"; }
+        if (sub) sub.textContent = "بياناتك محلية وسرية 100% • وضع بدون نت مفعّل";
+      } else if (isOnline) {
+        if (pill) { pill.textContent = "🌐 متصل • بياناتك خاصة"; pill.className = "pill pill-ok net-pill"; }
+        if (modalStatus) { modalStatus.textContent = "🟢 متصل بالإنترنت (تحديث تلقائي جاهز)"; modalStatus.className = "pill pill-ok"; }
+        if (sub) sub.textContent = "بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية";
+      } else {
+        if (pill) { pill.textContent = "📴 أوفلاين (يعمل محلياً)"; pill.className = "pill pill-warn net-pill"; }
+        if (modalStatus) { modalStatus.textContent = "🟡 لا يوجد إنترنت حالياً — يعمل محلياً"; modalStatus.className = "pill pill-warn"; }
+        if (sub) sub.textContent = "بياناتك محلية وسرية 100% • يعمل بدون إنترنت بسلاسة";
+      }
+    }
+
+    function showUpdateAvailableUI(info) {
+      const banner = document.getElementById("update-banner");
+      const title = document.getElementById("update-banner-title");
+      const desc = document.getElementById("update-banner-desc");
+      const modalBtn = document.getElementById("btn-apply-update-modal");
+      if (title) title.textContent = info && info.version ? `✨ يتوفر تحديث جديد (v${info.version}) لتطبيق صرفياتي!` : "✨ يتوفر تحديث جديد لتطبيق صرفياتي!";
+      if (desc) desc.textContent = (info && info.notes ? info.notes + " — " : "") + "اضغط «تحديث الآن» ولن تفقد أي بيانات.";
+      if (banner) banner.classList.remove("hidden");
+      if (modalBtn) modalBtn.classList.remove("hidden");
+    }
+
+    function openNetModal() {
+      updateConnectivityUI();
+      openDialog("net-modal");
+    }
+
+    function toggleOnlineMode() {
+      const el = document.getElementById("net-online-toggle");
+      onlineModeEnabled = !!(el && el.checked);
+      try { localStorage.setItem(ONLINE_MODE_KEY, onlineModeEnabled ? "1" : "0"); } catch {}
+      updateConnectivityUI();
+      if (onlineModeEnabled) {
+        showToast("تم تفعيل وضعية الإنترنت المباشر للتحديثات والأوامر الصوتية 🌐");
+        checkForAppUpdate(false);
+      } else {
+        showToast("تم التحويل للوضع المحلي فقط 🔒");
+      }
+    }
+
+    async function checkForAppUpdate(manual) {
+      const lc = document.getElementById("net-modal-lastcheck");
+      if (!onlineModeEnabled) {
+        if (manual) showToast("وضعية الإنترنت مغلقة — فعّلها أولاً لفحص التحديثات");
+        return;
+      }
+      if (!navigator.onLine) {
+        if (lc) lc.textContent = "لا يوجد اتصال بالإنترنت حالياً";
+        if (manual) showToast("لا يوجد اتصال بالإنترنت حالياً — يعمل التطبيق محلياً 📴");
+        return;
+      }
+      if (!location.protocol.startsWith("http")) {
+        if (lc) lc.textContent = "ملف محلي (بدون سيرفر تحديثات)";
+        if (manual) showToast("أنت تستخدم نسخة ملف محلي — افتح الرابط المباشر للتحديث التلقائي");
+        return;
+      }
+      if (manual) showToast("جاري فحص التحديثات... 🔄");
+      try {
+        if (swRegistration) {
+          swRegistration.update().catch(() => {});
+          if (swRegistration.waiting) waitingSwWorker = swRegistration.waiting;
+        }
+        const resp = await fetch("./version.json?t=" + Date.now(), { cache: "no-store" });
+        const nowStr = new Date().toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit" });
+        if (lc) lc.textContent = "اليوم " + nowStr;
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.version && String(data.version) !== APP_VERSION) {
+            remoteUpdateInfo = data;
+            showUpdateAvailableUI(data);
+            if (manual) showToast(`يتوفر إصدار أحدث v${data.version} — اضغط «تطبيق التحديث» ⚡`);
+            return;
+          }
+        }
+        if (waitingSwWorker) {
+          showUpdateAvailableUI(remoteUpdateInfo);
+          if (manual) showToast("يوجد تحديث جاهز للتطبيق ⚡");
+        } else if (manual) {
+          showToast(`التطبيق محدّث على آخر إصدار (v${APP_VERSION}) ✅`);
+        }
+      } catch (e) {
+        if (manual) showToast("تعذّر الاتصال بخادم التحديثات الآن — بياناتك محلية وآمنة");
+      }
+    }
+
+    async function applyPendingUpdate() {
+      showToast("جاري تحديث التطبيق بدون المساس ببياناتك... ⚡");
+      try {
+        if (waitingSwWorker) {
+          waitingSwWorker.postMessage({ type: "SKIP_WAITING" });
+          setTimeout(() => { if (!swReloading) location.reload(); }, 1500);
+          return;
+        }
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        if (swRegistration) await swRegistration.update().catch(() => {});
+      } catch (e) {}
+      location.reload();
+    }
+
+    function initConnectivityAndUpdates() {
+      updateConnectivityUI();
+      window.addEventListener("online", () => {
+        updateConnectivityUI();
+        if (onlineModeEnabled) {
+          showToast("رجع الاتصال بالإنترنت 🌐");
+          setTimeout(() => checkForAppUpdate(false), 1200);
+        }
+      });
+      window.addEventListener("offline", () => {
+        updateConnectivityUI();
+        showToast("انقطع الإنترنت — التطبيق مستمر محلياً بدون توقف 📴");
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && onlineModeEnabled && navigator.onLine) {
+          checkForAppUpdate(false);
+        }
+      });
+      // Non-blocking background check after first paint
+      if (onlineModeEnabled && navigator.onLine && location.protocol.startsWith("http")) {
+        setTimeout(() => checkForAppUpdate(false), 1400);
+      }
+    }
+
+    function buildAppIconsAndManifest() {
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
-        const btn = document.getElementById("btn-native-install"); if (btn) btn.classList.remove("hidden"); const hdrBtn = document.querySelector("button[onclick=\"openInstallModal()\"]"); if (hdrBtn) { hdrBtn.classList.remove("btn-outline"); hdrBtn.classList.add("btn-ok"); hdrBtn.textContent = "📲 ثبّت التطبيق"; }
+        const btn = document.getElementById("btn-native-install"); if (btn) btn.classList.remove("hidden");
+        const hdrBtn = document.querySelector("button[onclick=\"openInstallModal()\"]");
+        if (hdrBtn) { hdrBtn.classList.remove("btn-outline"); hdrBtn.classList.add("btn-ok"); hdrBtn.textContent = "📲 ثبّت التطبيق"; }
       });
-      if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      }
+
+      // Defer non-critical icon canvas & SW registration so startup paint is instant (zero splash lag)
+      setTimeout(() => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = 192; c.height = 192;
+          const ctx = c.getContext("2d");
+          const grad = ctx.createLinearGradient(0, 0, 192, 192);
+          grad.addColorStop(0, "#0f766e"); grad.addColorStop(1, "#064e3b");
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.roundRect(0, 0, 192, 192, 44); ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.16)";
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.roundRect(36, 58, 120, 86, 20); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 7; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(52, 58); ctx.lineTo(52, 48); ctx.quadraticCurveTo(52, 34, 66, 34);
+          ctx.lineTo(122, 34); ctx.quadraticCurveTo(136, 34, 136, 48); ctx.lineTo(136, 58); ctx.stroke();
+          ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.roundRect(112, 86, 48, 30, 12); ctx.fill();
+          ctx.fillStyle = "#064e3b"; ctx.beginPath(); ctx.arc(130, 101, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(76, 101, 16, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#064e3b"; ctx.lineWidth = 4.5;
+          ctx.beginPath(); ctx.moveTo(70, 101); ctx.lineTo(82, 101); ctx.moveTo(76, 95); ctx.lineTo(76, 107); ctx.stroke();
+          const pngUrl = c.toDataURL("image/png");
+          const appleLink = document.getElementById("apple-icon-link");
+          if (appleLink) appleLink.href = pngUrl;
+        } catch (e) {}
+
+        if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (swReloading) return;
+            swReloading = true;
+            location.reload();
+          });
+          navigator.serviceWorker.register("./sw.js").then((reg) => {
+            swRegistration = reg;
+            if (reg.waiting) {
+              waitingSwWorker = reg.waiting;
+              showUpdateAvailableUI(remoteUpdateInfo);
+            }
+            reg.addEventListener("updatefound", () => {
+              const nw = reg.installing;
+              if (!nw) return;
+              nw.addEventListener("statechange", () => {
+                if (nw.state === "installed" && navigator.serviceWorker.controller) {
+                  waitingSwWorker = nw;
+                  showUpdateAvailableUI(remoteUpdateInfo);
+                }
+              });
+            });
+          }).catch(() => {});
+        }
+      }, 80);
     }
     function openInstallModal() { openDialog("install-modal"); }
     async function triggerNativeInstall() {
@@ -1981,6 +2262,16 @@
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
     function genId(prefix) { return prefix + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6); }
     function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function parseFlexNumber(v) {
+      if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+      const s = String(v ?? "")
+        .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+        .replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)])
+        .replace(/[,،\s_]/g, "")
+        .replace(/[^0-9.\-]/g, "");
+      const n = Number(s);
+      return Number.isFinite(n) ? n : 0;
+    }
     function fmtIQD(n) { return Math.round(Number(n) || 0).toLocaleString("en-US") + " د.ع"; }
     function fmtShort(n) {
       const num = Math.round(Number(n) || 0);
@@ -2014,7 +2305,11 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") document.querySelectorAll(".modal-overlay:not(.hidden)").forEach(el => closeDialog(el.id));
     });
-    function addQuickAmount(inputId, d) { const i = document.getElementById(inputId); i.value = (Number(i.value) || 0) + d; }
+    function addQuickAmount(inputId, d) {
+      const i = document.getElementById(inputId);
+      if (!i) return;
+      i.value = Math.max(0, Math.round(parseFlexNumber(i.value) + d));
+    }
 
     const PALETTE_KEY = "sarfiyati_v3_palette";
     const CUSTOM_COLOR_KEY = "sarfiyati_v3_custom_color";
@@ -2928,13 +3223,104 @@
       try { localStorage.setItem(SMART_DICT_KEY, JSON.stringify(dict)); } catch {}
     }
 
+    const AR_ONES = { "واحد": 1, "وحده": 1, "احد": 1, "اثنين": 2, "ثنين": 2, "اثنان": 2, "ثلاثه": 3, "ثلاث": 3, "تلاته": 3, "اربعه": 4, "اربع": 4, "خمسه": 5, "خمس": 5, "سته": 6, "ست": 6, "سبعه": 7, "سبع": 7, "ثمانيه": 8, "ثماني": 8, "ثمان": 8, "تمانيه": 8, "تسعه": 9, "تسع": 9 };
+    const AR_TEENS = { "حدعش": 11, "احدعش": 11, "اهدعش": 11, "ثنعش": 12, "اثنعش": 12, "اطنعش": 12, "ثلاثطعش": 13, "تلطعش": 13, "ثلثطعش": 13, "اربعطعش": 14, "خمسطعش": 15, "سطعش": 16, "ستطعش": 16, "سبعطعش": 17, "ثمنطعش": 18, "ثمانطعش": 18, "تسعطعش": 19 };
+    const AR_TENS = { "عشره": 10, "عشر": 10, "عشرين": 20, "عشرون": 20, "ثلاثين": 30, "ثلاثون": 30, "تلاتين": 30, "اربعين": 40, "اربعون": 40, "خمسين": 50, "خمسون": 50, "ستين": 60, "ستون": 60, "سبعين": 70, "سبعون": 70, "ثمانين": 80, "ثمانون": 80, "تمانين": 80, "تسعين": 90, "تسعون": 90 };
+    const AR_HUNDREDS = { "ميه": 100, "مائه": 100, "مئه": 100, "ميتين": 200, "مئتين": 200, "مائتين": 200, "ميتان": 200, "ثلاثميه": 300, "ثلثميه": 300, "ثلاثمائه": 300, "تلاثميه": 300, "اربعميه": 400, "اربعمائه": 400, "خمسميه": 500, "خمسمائه": 500, "ستميه": 600, "ستمائه": 600, "سبعميه": 700, "سبعمائه": 700, "ثمانميه": 800, "ثمنميه": 800, "ثمانمائه": 800, "تسعميه": 900, "تسعمائه": 900 };
+    const AR_VOICE_FILLERS = new Set(["سجل","سجلي","اضف","ضيف","صرفت","دفعت","اشتريت","اخذت","بمبلغ","مبلغ","صرف","صرفيه","احفظ","سجلها","دينار","دنانير","عراقي","دع"]);
+
+    function classifyArabicNumWord(tok) {
+      let t = tok;
+      let hasWaw = false;
+      if (t.length > 2 && t.startsWith("و")) {
+        const sub = t.slice(1);
+        if (AR_ONES[sub] || AR_TEENS[sub] || AR_TENS[sub] || AR_HUNDREDS[sub] || ["الف","الاف","الفين","الفان","مليون","مليونين","مليونان","ملايين","نص","نصف","ربع","ارباع"].includes(sub)) {
+          t = sub; hasWaw = true;
+        }
+      }
+      if (t === "و") return { kind: "conj", val: 0, hasWaw: true };
+      if (t === "مليونين" || t === "مليونان") return { kind: "unit_fixed", val: 2000000, unit: 1000000, hasWaw };
+      if (t === "مليون" || t === "ملايين") return { kind: "mult", val: 1000000, hasWaw };
+      if (t === "الفين" || t === "الفان") return { kind: "unit_fixed", val: 2000, unit: 1000, hasWaw };
+      if (t === "الف" || t === "الاف") return { kind: "mult", val: 1000, hasWaw };
+      if (t === "نص" || t === "نصف") return { kind: "frac", val: 0.5, hasWaw };
+      if (t === "ربع") return { kind: "frac", val: 0.25, hasWaw };
+      if (t === "ارباع") return { kind: "quarters", val: 0.25, hasWaw };
+      if (AR_HUNDREDS[t]) return { kind: "num", val: AR_HUNDREDS[t], hasWaw };
+      if (AR_TEENS[t]) return { kind: "num", val: AR_TEENS[t], hasWaw };
+      if (AR_TENS[t]) return { kind: "num", val: AR_TENS[t], hasWaw };
+      if (AR_ONES[t]) return { kind: "num", val: AR_ONES[t], hasWaw };
+      return null;
+    }
+
+    function parseArabicSpokenAmount(raw) {
+      const origWords = raw.trim().split(/\s+/).filter(Boolean);
+      const normWords = origWords.map(w => normalizeArabic(w).replace(/[.,،:!?؟]/g, ""));
+      let bestStart = -1, bestEnd = -1, bestAmount = 0;
+
+      for (let i = 0; i < normWords.length; i++) {
+        const first = classifyArabicNumWord(normWords[i]);
+        if (!first || first.kind === "conj" || first.kind === "quarters") continue;
+
+        let total = 0, current = 0, lastUnit = 0;
+        let j = i, lastMatched = -1;
+        while (j < normWords.length) {
+          const info = classifyArabicNumWord(normWords[j]);
+          if (!info) break;
+          if (info.kind === "conj") {
+            const nxt = j + 1 < normWords.length ? classifyArabicNumWord(normWords[j + 1]) : null;
+            if (!nxt || nxt.kind === "conj") break;
+            j++; continue;
+          }
+          if (info.kind === "quarters") {
+            if (current > 0 && current <= 4) { current = current * 0.25; lastMatched = j; j++; continue; }
+            break;
+          }
+          if (info.kind === "num") {
+            current += info.val;
+            lastMatched = j;
+          } else if (info.kind === "frac") {
+            if (lastUnit > 0 && current === 0) total += info.val * lastUnit;
+            else current += info.val;
+            lastMatched = j;
+          } else if (info.kind === "unit_fixed") {
+            total += info.val;
+            current = 0;
+            lastUnit = info.unit;
+            lastMatched = j;
+          } else if (info.kind === "mult") {
+            const factor = current > 0 ? current : 1;
+            total += factor * info.val;
+            current = 0;
+            lastUnit = info.val;
+            lastMatched = j;
+          }
+          j++;
+        }
+
+        const val = Math.round(total + current);
+        if (val > 0 && lastMatched >= i) {
+          if (lastMatched === i && val <= 9 && /\d/.test(raw)) continue;
+          bestStart = i; bestEnd = lastMatched; bestAmount = val;
+          break;
+        }
+      }
+
+      if (bestAmount <= 0) return null;
+      const remaining = origWords.filter((_, idx) => {
+        if (idx >= bestStart && idx <= bestEnd) return false;
+        return !AR_VOICE_FILLERS.has(normWords[idx]);
+      }).join(" ").trim();
+      return { amount: bestAmount, note: remaining };
+    }
+
     function parseSmartExpenseText(raw) {
       const norm = normalizeArabic(raw);
       if (!norm) return null;
       let amount = 0;
       let rest = raw.trim();
 
-      // Match natural Arabic fraction/word amounts first
+      // 1. Match natural Arabic fraction/word amounts with million first
       const wordPatterns = [
         { re: /(?:ثلاث|3)\s*ارباع\s*مليون/, val: 750000 },
         { re: /مليون\s*و\s*نص(?:ف)?/, val: 1500000 },
@@ -2950,27 +3336,38 @@
         }
       }
 
+      // 2. Match explicit numeric digits with optional الف / k / مليون multiplier
       if (!amount) {
-        // Match numbers with optional الف / k / مليون multiplier (strict word boundary so مسواق/مطعم never match م!)
         const numRe = /(\d+(?:[.,]\d+)?)\s*(?:(مليون|ملايين|الف|الاف|ألف|آلاف|k|م)(?=\s|$|[.,،]))?/i;
         const m = norm.match(numRe);
         if (m) {
           let rawNum = m[1];
-          // Handle comma thousands like 25,000 vs decimal like 1.5
           let n = /^\d{1,3}(?:,\d{3})+$/.test(rawNum) ? Number(rawNum.replace(/,/g, "")) : Number(rawNum.replace(/,/g, "."));
           const unit = (m[2] || "").toLowerCase();
           if (unit === "مليون" || unit === "ملايين" || (unit === "م" && n > 0 && n < 100)) n *= 1000000;
           else if (unit === "الف" || unit === "الاف" || unit === "ألف" || unit === "آلاف" || unit === "k") n *= 1000;
           else if (n >= 1 && n <= 150 && /(?:^|\s)\d+(?:\.\d+)?(?:\s|$)/.test(norm)) {
-            // In IQD, typing "25 مطعم" almost always means 25,000 IQD!
             n *= 1000;
           }
           amount = Math.round(n);
-          // Strip matched number + unit expression from display note
           const rawAscii = raw.replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)]).replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)]);
-          rest = rawAscii.replace(new RegExp(rawNum.replace(".", "\\.") + "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|k|م)(?=\\s|$|[.,،]))?", "i"), " ").replace(/\s+/g, " ").trim();
+          rest = rawAscii.replace(new RegExp(rawNum.replace(".", "\\.") + "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|عراقي|k|م)(?=\\s|$|[.,،]))?", "i"), " ").replace(/\s+/g, " ").trim();
         }
       }
+
+      // 3. Fallback: Spoken Iraqi/Arabic number words (e.g. "خمسة وعشرين ألف مطعم كباب")
+      if (!amount) {
+        const spoken = parseArabicSpokenAmount(raw);
+        if (spoken && spoken.amount > 0) {
+          amount = spoken.amount;
+          rest = spoken.note;
+        }
+      }
+
+      rest = rest.split(/\s+/).filter(w => {
+        const nw = normalizeArabic(w).replace(/[.,،:!?؟]/g, "");
+        return nw && !AR_VOICE_FILLERS.has(nw);
+      }).join(" ");
       rest = rest.replace(/^[-:•،,\s]+|[-:•،,\s]+$/g, "").trim();
       return { amount, note: rest };
     }
@@ -3071,18 +3468,19 @@
       onSmartInputChange();
     }
     function submitSmartExpense(e) {
-      e.preventDefault();
+      if (e && e.preventDefault) e.preventDefault();
       if (!smartParsedDraft) onSmartInputChange();
       if (!smartParsedDraft || !smartParsedDraft.amount || smartParsedDraft.amount <= 0) {
-        showToast("اكتب المبلغ ومكان الصرف مثل: 25 الف مطعم كباب");
+        showToast("اكتب أو احچي المبلغ ومكان الصرف مثل: 25 الف مطعم كباب");
         return;
       }
       const cat = getCategory(smartParsedDraft.catId);
+      const savedAmt = smartParsedDraft.amount;
       const today = new Date(), tm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
       const txDate = tm === currentMonth ? today.toISOString().slice(0, 10) : `${currentMonth}-01`;
       ensureMonthWrite(currentMonth).transactions.push({
         id: genId("tx"),
-        amount: smartParsedDraft.amount,
+        amount: savedAmt,
         category: cat.id,
         type: cat.defaultType,
         date: txDate,
@@ -3095,13 +3493,13 @@
       document.getElementById("smart-preview").classList.add("hidden");
       smartParsedDraft = null; smartManualCatId = null;
       renderAll();
-      showToast(`تم الحفظ والتبويب تلقائياً في ${cat.icon} ${cat.name} (${fmtIQD(cat.defaultType ? ensureMonthWrite(currentMonth).transactions.slice(-1)[0].amount : 0)}) ⚡`);
+      showToast(`تم الحفظ والتبويب تلقائياً في ${cat.icon} ${cat.name} (${fmtIQD(savedAmt)}) ⚡`);
     }
     function onTxNoteAutoCategorize() {
       const note = document.getElementById("tx-note").value.trim();
       const badge = document.getElementById("tx-auto-cat-badge");
       if (!note || txCategoryManuallyPicked) { if (badge && !note) badge.classList.add("hidden"); return; }
-      const amt = Number(document.getElementById("tx-amount").value) || 0;
+      const amt = parseFlexNumber(document.getElementById("tx-amount").value);
       const pred = predictCategory(note, amt);
       if (pred.confidence !== "تقديرية") {
         const sel = document.getElementById("tx-category");
@@ -3111,6 +3509,159 @@
         if (badge) { badge.textContent = `🤖 تبويب تلقائي: ${cat.icon} ${cat.name}`; badge.classList.remove("hidden"); }
       } else if (badge) {
         badge.classList.add("hidden");
+      }
+    }
+
+    // =========================================================================
+    // VOICE COMMANDS CONTROLLER (Iraqi Arabic Speech-to-Expense & AI Q&A)
+    // =========================================================================
+    let activeVoiceRec = null;
+    let activeVoiceTarget = null;
+
+    function setVoiceButtonsListening(target, isListening) {
+      const map = { smart: "btn-voice-smart", modal: "btn-voice-modal", ai: "btn-voice-ai" };
+      Object.entries(map).forEach(([k, id]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        const active = isListening && k === target;
+        btn.classList.toggle("listening", active);
+        if (k === "smart") btn.textContent = active ? "⏹️ إيقاف" : "🎤 صوتي";
+        else if (k === "modal") btn.textContent = active ? "⏹️ استمع..." : "🎤 أمر صوتي";
+        else if (k === "ai") btn.textContent = active ? "⏹️" : "🎤";
+      });
+      const bar = document.getElementById("voice-status-bar");
+      if (bar) bar.classList.toggle("hidden", !(isListening && target === "smart"));
+    }
+
+    function stopVoiceEntry() {
+      if (activeVoiceRec) {
+        try { activeVoiceRec.stop(); } catch (e) {}
+        activeVoiceRec = null;
+      }
+      setVoiceButtonsListening(null, false);
+      activeVoiceTarget = null;
+    }
+
+    function toggleVoiceEntry(target) {
+      if (activeVoiceRec && activeVoiceTarget === target) {
+        stopVoiceEntry();
+        return;
+      }
+      stopVoiceEntry();
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast("متصفحك لا يدعم الإدخال الصوتي المباشر — استخدم Chrome أو مايك الكيبورد 🎤");
+        return;
+      }
+      if (!onlineModeEnabled) {
+        showToast("فعّل وضعية الإنترنت أولاً من الأعلى لتشغيل الأوامر الصوتية 🌐");
+        openNetModal();
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast("الأوامر الصوتية تحتاج اتصال بالإنترنت — يمكنك الكتابة أوفلاين 📴");
+        return;
+      }
+
+      try {
+        const rec = new SpeechRec();
+        rec.lang = "ar-IQ";
+        rec.interimResults = true;
+        rec.continuous = false;
+        rec.maxAlternatives = 1;
+        activeVoiceRec = rec;
+        activeVoiceTarget = target;
+        setVoiceButtonsListening(target, true);
+
+        const stText = document.getElementById("voice-status-text");
+        if (stText && target === "smart") stText.textContent = "🎙️ جاري الاستماع... مثلاً: «خمسة وعشرين ألف مطعم كباب»";
+        else if (target === "modal") showToast("🎙️ تكلّم الآن: المبلغ ومكان الصرف...");
+        else if (target === "ai") showToast("🎙️ اسأل المحلل الذكي الآن...");
+
+        let finalTranscript = "";
+
+        rec.onresult = (event) => {
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const chunk = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalTranscript += chunk + " ";
+            else interim += chunk;
+          }
+          const combined = (finalTranscript + interim).trim();
+          if (!combined) return;
+
+          if (target === "smart") {
+            const inp = document.getElementById("smart-input");
+            if (inp) { inp.value = combined; onSmartInputChange(); }
+            if (stText) stText.textContent = `🎙️ سمعت: «${combined}»`;
+          } else if (target === "modal") {
+            const parsed = parseSmartExpenseText(combined);
+            if (parsed) {
+              if (parsed.amount > 0) document.getElementById("tx-amount").value = parsed.amount;
+              if (parsed.note) document.getElementById("tx-note").value = parsed.note;
+              txCategoryManuallyPicked = false;
+              onTxNoteAutoCategorize();
+            }
+          } else if (target === "ai") {
+            const qInp = document.getElementById("ai-q-input");
+            if (qInp) qInp.value = combined;
+          }
+        };
+
+        rec.onerror = (event) => {
+          const code = event.error;
+          if (code === "not-allowed" || code === "service-not-allowed") {
+            showToast("يرجى السماح بصلاحية المايكروفون 🎤 من إعدادات المتصفح");
+          } else if (code === "no-speech") {
+            showToast("لم أسمع صوتاً — اضغط 🎤 وتكلّم بوضوح");
+          } else if (code === "network") {
+            showToast("تأكد من اتصال الإنترنت لتشغيل التعرف الصوتي 🌐");
+          } else if (code !== "aborted") {
+            showToast("تعذّر التقاط الصوت، حاول مرة أخرى 🎤");
+          }
+          stopVoiceEntry();
+        };
+
+        rec.onend = () => {
+          const spoken = finalTranscript.trim();
+          const curTarget = activeVoiceTarget;
+          activeVoiceRec = null;
+          activeVoiceTarget = null;
+          setVoiceButtonsListening(null, false);
+          if (!spoken) return;
+
+          if (curTarget === "smart") {
+            const inp = document.getElementById("smart-input");
+            if (inp) { inp.value = spoken; onSmartInputChange(); }
+            const autoSaveChecked = !!document.getElementById("voice-auto-save")?.checked;
+            const voiceSaveWord = /احفظ|سجلها/.test(normalizeArabic(spoken));
+            if ((autoSaveChecked || voiceSaveWord) && smartParsedDraft && smartParsedDraft.amount > 0) {
+              submitSmartExpense();
+            } else {
+              showToast("تم التقاط الصوت وتبويبه — اضغط «⚡ حفظ» للتأكيد 🎤");
+            }
+          } else if (curTarget === "modal") {
+            const parsed = parseSmartExpenseText(spoken);
+            if (parsed) {
+              if (parsed.amount > 0) document.getElementById("tx-amount").value = parsed.amount;
+              if (parsed.note) document.getElementById("tx-note").value = parsed.note;
+              txCategoryManuallyPicked = false;
+              onTxNoteAutoCategorize();
+              showToast("تمت تعبئة المبلغ والوصف بالصوت 🎤");
+            }
+          } else if (curTarget === "ai") {
+            const qInp = document.getElementById("ai-q-input");
+            if (qInp) qInp.value = spoken;
+            askAiReport(spoken);
+            showToast("تم إرسال سؤالك الصوتي للمحلل الذكي 🤖");
+          }
+        };
+
+        rec.start();
+      } catch (e) {
+        stopVoiceEntry();
+        showToast("تعذّر تشغيل المايكروفون 🎤");
       }
     }
 
@@ -3799,17 +4350,22 @@
     function saveGoal(e) {
       e.preventDefault();
       const id = document.getElementById("goal-id").value;
+      const name = document.getElementById("goal-name").value.trim();
+      const target = Math.round(parseFlexNumber(document.getElementById("goal-target").value));
+      const saved = Math.max(0, Math.round(parseFlexNumber(document.getElementById("goal-saved").value)));
+      const deadline = (document.getElementById("goal-deadline").value || "").trim();
+      if (!name) { showToast("يرجى كتابة اسم هدف الادخار"); document.getElementById("goal-name").focus(); return; }
+      if (!target || target <= 0) { showToast("يرجى إدخال المبلغ المستهدف بشكل صحيح"); document.getElementById("goal-target").focus(); return; }
       const obj = {
         icon: document.getElementById("goal-icon").value.trim() || "🎯",
-        name: document.getElementById("goal-name").value.trim(),
-        target: Math.max(1000, Number(document.getElementById("goal-target").value) || 0),
-        saved: Math.max(0, Number(document.getElementById("goal-saved").value) || 0),
-        deadline: document.getElementById("goal-deadline").value || "",
-        color: document.getElementById("goal-color").value
+        name,
+        target,
+        saved,
+        deadline,
+        color: document.getElementById("goal-color").value || "#0f766e"
       };
-      if (!obj.name) return;
-      if (id) { const g = state.goals.find(x => x.id === id); if (g) Object.assign(g, obj); showToast("تم تحديث الهدف"); }
-      else { state.goals.push({ id: genId("goal"), ...obj, history: [] }); showToast("تمت إضافة هدف التوفير"); }
+      if (id) { const g = state.goals.find(x => x.id === id); if (g) Object.assign(g, obj); showToast("تم حفظ تعديلات الهدف والتاريخ بنجاح ✅"); }
+      else { state.goals.push({ id: genId("goal"), ...obj, history: [] }); showToast("تمت إضافة هدف التوفير بنجاح ✅"); }
       saveState(); closeDialog("goal-modal"); renderAll();
     }
     function openGoalMoveModal(goalId, type) {
@@ -3825,8 +4381,8 @@
       e.preventDefault();
       const g = state.goals.find(x => x.id === document.getElementById("gm-goal-id").value); if (!g) return;
       const type = document.getElementById("gm-type").value;
-      const amt = Math.max(0, Number(document.getElementById("gm-amount").value) || 0);
-      if (!amt) return;
+      const amt = Math.round(parseFlexNumber(document.getElementById("gm-amount").value));
+      if (!amt || amt <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("gm-amount").focus(); return; }
       g.saved = type === "deposit" ? g.saved + amt : Math.max(0, g.saved - amt);
       g.history.push({ date: new Date().toISOString().slice(0, 10), amount: amt, type, note: document.getElementById("gm-note").value.trim() });
       saveState(); closeDialog("goal-move-modal"); renderAll();
@@ -4896,15 +5452,16 @@
     }
     function openCodeGuideModal() { openDialog("code-guide-modal"); }
 
-    // Boot
+    // Boot — paint UI immediately for instant startup, then wire connectivity & background SW
     initPrivacyBlur();
-    buildAppIconsAndManifest();
     applyBranding();
     initTheme();
     updatePinUI();
+    initConnectivityAndUpdates();
     if (BOOT_MODE === "spouse") switchAppMode("spouse");
     else { switchTab("overview"); renderAll(); }
     if (getStoredPin()) lockAppNow();
+    buildAppIconsAndManifest();
   </script>
 </body>
 </html>
