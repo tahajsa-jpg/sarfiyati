@@ -13,7 +13,12 @@
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="manifest-link" rel="manifest" href="manifest.json" />
   <title>صرفياتي — تطبيق مستقل لإدارة المصاريف</title>
+  <script>
+    (function(){try{var m=localStorage.getItem("sarfiyati_v3_theme")||"auto";var h=new Date().getHours();var t=(m==="auto")?((h>=6&&h<18)?"light":"dark"):m;if(t==="dark"||t==="oled")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
+  </script>
   <style>
+    @keyframes appSmoothIn { from { opacity: 0.92; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+    #app-shell { animation: appSmoothIn 0.14s ease-out; }
     :root {
       --bg: #f3f6f7;
       --surface: #ffffff;
@@ -458,7 +463,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v3.7</span>
+            <span class="pill">v3.8</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -1859,7 +1864,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v3.7</strong>
+          <strong id="net-modal-version" class="tabular">v3.8</strong>
         </div>
         <div class="between">
           <span class="muted">آخر فحص للتحديثات</span>
@@ -1892,8 +1897,27 @@
   <div id="print-report-sheet" class="print-only"></div>
 
   <script>
-    // Snapshot clean empty DOM BEFORE any personal data is rendered (used for zero-leak app sharing!)
-    const PRISTINE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+    // Lazy pristine template loader (avoids synchronous 365KB outerHTML serialization on startup!)
+    let cachedPristineHtml = null;
+    async function getPristineHtmlTemplate() {
+      if (cachedPristineHtml) return cachedPristineHtml;
+      try {
+        if (location.protocol.startsWith("http")) {
+          const resp = await fetch("./index.html");
+          if (resp.ok) {
+            const txt = await resp.text();
+            if (txt && txt.includes("__SEED_START__")) { cachedPristineHtml = txt; return cachedPristineHtml; }
+          }
+        }
+      } catch (e) {}
+      const docClone = document.documentElement.cloneNode(true);
+      ["recent-tx-list","tx-list","goals-grid","debts-grid","recurring-list","pending-list","spouse-drafts-list","print-report-sheet","budget-list","report-cat-table","report-tx-table","ai-insights-list","ai-actions-list"].forEach(id => {
+        const el = docClone.querySelector("#" + id);
+        if (el) el.innerHTML = "";
+      });
+      cachedPristineHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
+      return cachedPristineHtml;
+    }
 
     const BOOT_MODE = /*__BOOT_MODE__*/"owner"/*__BOOT_MODE_END__*/;
     const DEFAULT_BRANDING = /*__BRAND_START__*/{
@@ -2037,7 +2061,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "3.7";
+    const APP_VERSION = "3.8";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -2634,7 +2658,20 @@
       document.getElementById("sp-category").innerHTML = opts;
     }
 
-    function renderAll() {
+    function renderHealthBadgeAndBanner() {
+      const issues = appMode === "spouse" ? [] : analyzeHealth();
+      const badge = document.getElementById("health-badge"), dot = document.getElementById("health-dot"), banner = document.getElementById("health-banner");
+      if (issues.length) {
+        badge.textContent = String(issues.length); badge.classList.remove("hidden"); dot.style.background = "var(--warning)";
+        if (!healthBannerDismissed) {
+          banner.classList.remove("hidden");
+          document.getElementById("health-banner-title").textContent = `تم اكتشاف ${issues.length} ملاحظات في بياناتك يمكن إصلاحها بضغطة زر`;
+          document.getElementById("health-banner-desc").textContent = issues.map(i => i.title).join(" • ");
+        }
+      } else { badge.classList.add("hidden"); dot.style.background = "var(--success)"; banner.classList.add("hidden"); }
+    }
+
+    function renderAll(opts) {
       document.getElementById("month-label").textContent = formatMonthLabel(currentMonth);
       const m = getMonthRead(currentMonth);
       const txBadge = document.getElementById("tab-tx-count");
@@ -2647,19 +2684,17 @@
       pBadge.classList.toggle("hidden", pending === 0);
       document.getElementById("sub-pending-cnt").textContent = pending ? `(${pending})` : "";
 
-      const issues = appMode === "spouse" ? [] : analyzeHealth();
-      const badge = document.getElementById("health-badge"), dot = document.getElementById("health-dot"), banner = document.getElementById("health-banner");
-      if (issues.length) {
-        badge.textContent = String(issues.length); badge.classList.remove("hidden"); dot.style.background = "var(--warning)";
-        if (!healthBannerDismissed) {
-          banner.classList.remove("hidden");
-          document.getElementById("health-banner-title").textContent = `تم اكتشاف ${issues.length} ملاحظات في بياناتك يمكن إصلاحها بضغطة زر`;
-          document.getElementById("health-banner-desc").textContent = issues.map(i => i.title).join(" • ");
-        }
-      } else { badge.classList.add("hidden"); dot.style.background = "var(--success)"; banner.classList.add("hidden"); }
-
-      populateCategorySelects();
       renderCurrentTab();
+
+      if (opts && opts.deferSecondary) {
+        requestAnimationFrame(() => {
+          populateCategorySelects();
+          renderHealthBadgeAndBanner();
+        });
+      } else {
+        populateCategorySelects();
+        renderHealthBadgeAndBanner();
+      }
     }
 
     function renderCurrentTab() {
@@ -4797,7 +4832,7 @@
     }
 
     // Export Clean Standalone HTML App (ZERO Personal Data Leak!)
-    function buildCleanShareableHtml(targetRole) {
+    async function buildCleanShareableHtml(targetRole) {
       const cleanSeed = {
         version: 3,
         settings: { microLimit: 25000, luxuryLimitPct: 25 },
@@ -4808,14 +4843,14 @@
         recurring: [], goals: [], debts: [], pendingApprovals: [], spouseDrafts: [], months: {}
       };
       const modeVal = targetRole === "spouse" ? '"spouse"' : '"owner"';
-      let out = PRISTINE_HTML_TEMPLATE;
+      let out = await getPristineHtmlTemplate();
       out = out.replace(/\/\*__BOOT_MODE__\*\/[\s\S]*?\/\*__BOOT_MODE_END__\*\//, `/*__BOOT_MODE__*/${modeVal}/*__BOOT_MODE_END__*/`);
       out = out.replace(/\/\*__BRAND_START__\*\/[\s\S]*?\/\*__BRAND_END__\*\//, `/*__BRAND_START__*/${JSON.stringify(state.branding, null, 2)}/*__BRAND_END__*/`);
       out = out.replace(/\/\*__SEED_START__\*\/[\s\S]*?\/\*__SEED_END__\*\//, `/*__SEED_START__*/${JSON.stringify(cleanSeed, null, 2)}/*__SEED_END__*/`);
       return out;
     }
     async function exportCleanApp(targetRole, tryNativeShare) {
-      const html = buildCleanShareableHtml(targetRole);
+      const html = await buildCleanShareableHtml(targetRole);
       const filename = targetRole === "spouse" ? "sarfiyati-for-spouse.html" : "sarfiyati-clean-app.html";
       const file = new File([html], filename, { type: "text/html;charset=utf-8" });
       if (tryNativeShare && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -5418,14 +5453,14 @@
     }
 
     // Editable Source Code Downloader
-    function buildEditableSourceHtml(includePersonalData) {
+    async function buildEditableSourceHtml(includePersonalData) {
       const seedData = includePersonalData ? clone(state) : {
         version: 3,
         settings: clone(state.settings),
         categories: state.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon, color: c.color, defaultType: c.defaultType, budget: c.budget })),
         recurring: [], goals: [], debts: [], pendingApprovals: [], spouseDrafts: [], months: {}
       };
-      let out = PRISTINE_HTML_TEMPLATE;
+      let out = await getPristineHtmlTemplate();
       out = out.replace(/\/\*__BOOT_MODE__\*\/[\s\S]*?\/\*__BOOT_MODE_END__\*\//, `/*__BOOT_MODE__*/"owner"/*__BOOT_MODE_END__*/`);
       out = out.replace(/\/\*__BRAND_START__\*\/[\s\S]*?\/\*__BRAND_END__\*\//, `/*__BRAND_START__*/${JSON.stringify(state.branding, null, 2)}/*__BRAND_END__*/`);
       out = out.replace(/\/\*__SEED_START__\*\/[\s\S]*?\/\*__SEED_END__\*\//, `/*__SEED_START__*/${JSON.stringify(seedData, null, 2)}/*__SEED_END__*/`);
@@ -5434,9 +5469,9 @@
       out = out.replace(/(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*(")/, `$1${safeName}$2`);
       return out;
     }
-    function downloadSourceCode() {
+    async function downloadSourceCode() {
       const includeData = !!document.getElementById("src-include-data")?.checked;
-      const html = buildEditableSourceHtml(includeData);
+      const html = await buildEditableSourceHtml(includeData);
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(blob), a = document.createElement("a");
       a.href = url;
@@ -5446,22 +5481,22 @@
     }
     async function copySourceCode() {
       const includeData = !!document.getElementById("src-include-data")?.checked;
-      const html = buildEditableSourceHtml(includeData);
+      const html = await buildEditableSourceHtml(includeData);
       try { await navigator.clipboard.writeText(html); showToast("تم نسخ الكود الكامل للحافظة! 📋"); }
       catch { downloadSourceCode(); }
     }
     function openCodeGuideModal() { openDialog("code-guide-modal"); }
 
-    // Boot — paint UI immediately for instant startup, then wire connectivity & background SW
+    // Boot — zero-block first paint, then defer non-critical health scan & SW setup
     initPrivacyBlur();
     applyBranding();
     initTheme();
     updatePinUI();
     initConnectivityAndUpdates();
     if (BOOT_MODE === "spouse") switchAppMode("spouse");
-    else { switchTab("overview"); renderAll(); }
+    else { switchTab("overview"); renderAll({ deferSecondary: true }); }
     if (getStoredPin()) lockAppNow();
-    buildAppIconsAndManifest();
+    requestAnimationFrame(() => buildAppIconsAndManifest());
   </script>
 </body>
 </html>
