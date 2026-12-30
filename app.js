@@ -776,7 +776,7 @@
     // =========================================================================
     // SAFE VAULT ENGINE (Persistent Storage + IndexedDB Mirror + Native APK Vault + External File Sync)
     // =========================================================================
-    const APK_DOWNLOAD_URL = "https://tahajsa-jpg.github.io/sarfiyati/sarfiyati.apk";
+    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati.apk";
     const VAULT_META_KEY = "sarfiyati_v4_vault_meta";
     const VAULT_DB_NAME = "sarfiyati_vault_db";
     const VAULT_STORE = "snapshots";
