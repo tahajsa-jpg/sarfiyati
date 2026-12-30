@@ -187,7 +187,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.5";
+    const APP_VERSION = "4.6";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -809,7 +809,7 @@
     // =========================================================================
     // SAFE VAULT ENGINE (Persistent Storage + IndexedDB Mirror + Native APK Vault + External File Sync)
     // =========================================================================
-    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.5.apk";
+    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati.apk";
     const VAULT_META_KEY = "sarfiyati_v4_vault_meta";
     const VAULT_DB_NAME = "sarfiyati_vault_db";
     const VAULT_STORE = "snapshots";
@@ -1281,7 +1281,9 @@
 
     function switchTab(tab, opts) {
       const o = opts || {};
-      if (!o.skipHistory && currentTab && currentTab !== tab) {
+      if (tab === "overview" && !o.fromPop) {
+        tabHistory.length = 0;
+      } else if (!o.skipHistory && currentTab && currentTab !== tab) {
         tabHistory.push(currentTab);
         if (tabHistory.length > 25) tabHistory.shift();
         try { history.pushState({ tab }, "", "#" + tab); } catch {}
@@ -4734,7 +4736,7 @@
       };
       r.readAsText(f);
     }
-    function resetToOriginalBackup() { state = normalizeData(ORIGINAL_BACKUP); currentMonth = pickInitialMonth(state); healthBannerDismissed = false; saveState(); renderAll(); showToast("تمت استعادة النسخة الأصلية"); }
+    function resetToOriginalBackup() { confirmWipeAll(); }
 
     // Transactions, Income, Categories, Recurring Modals
     function openTxModal(txId) {
@@ -5361,6 +5363,33 @@
     if (BOOT_MODE === "spouse") switchAppMode("spouse");
     else { switchTab("overview"); renderAll({ deferSecondary: true }); }
     if (getStoredPin()) lockAppNow();
+    function initSettingsAccordion() {
+      const acc = document.getElementById("settings-accordion");
+      if (!acc || acc.__bound) return;
+      acc.__bound = true;
+      acc.querySelectorAll("details.set-group").forEach(det => {
+        det.addEventListener("toggle", () => {
+          if (det.open) {
+            acc.querySelectorAll("details.set-group").forEach(other => {
+              if (other !== det && other.open) other.open = false;
+            });
+          }
+        });
+      });
+    }
+
+    function updateInstallButtonsVisibility() {
+      const standalone = isNativeAndroidApp()
+        || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+        || window.navigator.standalone === true;
+      const hdrInst = document.getElementById("btn-install-hdr");
+      const setInst = document.getElementById("btn-install-set");
+      if (hdrInst) hdrInst.classList.toggle("hidden", standalone);
+      if (setInst) setInst.classList.toggle("hidden", standalone);
+    }
+
     initSafeVault();
+    initSettingsAccordion();
+    updateInstallButtonsVisibility();
     requestAnimationFrame(() => buildAppIconsAndManifest());
   
