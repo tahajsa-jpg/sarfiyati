@@ -4,11 +4,15 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Insets;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,10 +20,13 @@ import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -34,6 +41,9 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -41,32 +51,60 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final String APP_HOST = "sarfiyati.local";
     private static final String APP_START_URL = "https://" + APP_HOST + "/index.html";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_AUDIO_PERM = 1002;
+    private static final int REQ_VOICE_RECOG = 1003;
     private static final String VAULT_FILE = "sarfiyati_vault.json";
     private static final String VAULT_BAK = "sarfiyati_vault.bak.json";
 
+    private FrameLayout rootLayout;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingWebPermission;
+    private String pendingVoiceTarget = "smart";
+
     private final Object vaultLock = new Object();
+    private volatile String latestVaultCache = null;
+    private final ExecutorService vaultExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService ioExecutor = Executors.newFixedThreadPool(2);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setLayoutParams(new FrameLayout.LayoutParams(
+        rootLayout = new FrameLayout(this);
+        rootLayout.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
+
+        // Handle Android 15 edge-to-edge system bars + keyboard insets cleanly
+        rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                v.setPadding(
+                        insets.getSystemWindowInsetLeft(),
+                        insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),
+                        insets.getSystemWindowInsetBottom()
+                );
+            }
+            return insets;
+        });
 
         webView = new WebView(this);
         webView.setLayoutParams(new FrameLayout.LayoutParams(
@@ -74,8 +112,8 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        root.addView(webView);
-        setContentView(root);
+        rootLayout.addView(webView);
+        setContentView(rootLayout);
 
         configureWebView();
 
@@ -127,23 +165,49 @@ public class MainActivity extends Activity {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (filePathCallback != null) {
-                    filePathCallback.onReceiveValue(null);
+                    try { filePathCallback.onReceiveValue(null); } catch (Exception ignored) {}
+                    filePathCallback = null;
                 }
                 filePathCallback = callback;
-                try {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    String[] accepts = params != null ? params.getAcceptTypes() : null;
-                    if (accepts != null && accepts.length == 1 && accepts[0] != null && accepts[0].startsWith("image/")) {
-                        intent.setType("image/*");
-                    } else {
-                        intent.setType("*/*");
+
+                boolean wantImageOnly = false;
+                if (params != null && params.getAcceptTypes() != null) {
+                    String[] accepts = params.getAcceptTypes();
+                    if (accepts.length == 1 && accepts[0] != null && accepts[0].trim().startsWith("image/")) {
+                        wantImageOnly = true;
                     }
-                    startActivityForResult(Intent.createChooser(intent, "اختر ملف"), REQ_FILE_CHOOSER);
+                }
+
+                // Launch DocumentsUI directly (no createChooser!) for instant opening inside Downloads
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(wantImageOnly ? "image/*" : "*/*");
+                if (!wantImageOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        Uri downloadsUri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload");
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, downloadsUri);
+                    } catch (Exception ignored) {}
+                }
+
+                try {
+                    startActivityForResult(intent, REQ_FILE_CHOOSER);
                     return true;
                 } catch (Exception e) {
-                    filePathCallback = null;
-                    return false;
+                    // Fallback to ACTION_GET_CONTENT directly
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType(wantImageOnly ? "image/*" : "*/*");
+                        startActivityForResult(fallback, REQ_FILE_CHOOSER);
+                        return true;
+                    } catch (Exception e2) {
+                        if (filePathCallback != null) {
+                            filePathCallback.onReceiveValue(null);
+                            filePathCallback = null;
+                        }
+                        Toast.makeText(MainActivity.this, "تعذّر فتح مدير الملفات", Toast.LENGTH_SHORT).show();
+                        return false;
+                    }
                 }
             }
 
@@ -194,7 +258,7 @@ public class MainActivity extends Activity {
         String lower = path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
         if (lower.endsWith(".js")) return "application/javascript";
-        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".json") || lower.endsWith(".sarfiyati")) return "application/json";
         if (lower.endsWith(".css")) return "text/css";
         if (lower.endsWith(".svg")) return "image/svg+xml";
         if (lower.endsWith(".png")) return "image/png";
@@ -203,19 +267,28 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
+    private String cleanMimeType(String mimeType, String filename) {
+        if (mimeType != null && !mimeType.trim().isEmpty()) {
+            String base = mimeType.split(";")[0].trim().toLowerCase(Locale.ROOT);
+            if (!base.isEmpty()) return base;
+        }
+        return guessMimeType(filename != null ? filename : "");
+    }
+
     private boolean isTextMime(String mime) {
         return mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json") || mime.contains("svg");
     }
 
     private String sanitizeFilename(String name) {
-        if (name == null || name.trim().isEmpty()) return "sarfiyati-file.dat";
+        if (name == null || name.trim().isEmpty()) return "sarfiyati-file.json";
         String clean = name.replaceAll("[\\\\/:*?\"<>|]", "_").replace("..", "_").trim();
-        return clean.isEmpty() ? "sarfiyati-file.dat" : clean;
+        return clean.isEmpty() ? "sarfiyati-file.json" : clean;
     }
 
     private void openExternalSafely(String url) {
         if (url == null) return;
         if (!(url.startsWith("https://github.com/tahajsa-jpg/sarfiyati")
+                || url.startsWith("https://raw.githubusercontent.com/tahajsa-jpg/sarfiyati")
                 || url.startsWith("https://tahajsa-jpg.github.io/sarfiyati"))) {
             return;
         }
@@ -225,11 +298,72 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    private boolean writeBytesToDownloadsSync(String filename, String mimeType, byte[] data) {
+        try {
+            String safeName = sanitizeFilename(filename);
+            String safeMime = cleanMimeType(mimeType, safeName);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                // Save directly in root Downloads so user sees the file immediately!
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                ContentResolver resolver = getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return false;
+                try (OutputStream os = resolver.openOutputStream(uri)) {
+                    if (os == null) return false;
+                    os.write(data);
+                    os.flush();
+                }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(uri, values, null, null);
+                return true;
+            } else {
+                File dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dlDir.exists()) dlDir.mkdirs();
+                if (!dlDir.canWrite()) {
+                    dlDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dlDir != null && !dlDir.exists()) dlDir.mkdirs();
+                }
+                File out = new File(dlDir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(data);
+                    fos.flush();
+                }
+                try {
+                    MediaScannerConnection.scanFile(MainActivity.this, new String[]{out.getAbsolutePath()}, new String[]{safeMime}, null);
+                } catch (Exception ignored) {}
+                return true;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String readStreamToUtf8(InputStream is) {
+        if (is == null) return "";
+        try (InputStream in = is; ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_FILE_CHOOSER) {
-            if (filePathCallback == null) return;
+            ValueCallback<Uri[]> cb = filePathCallback;
+            filePathCallback = null;
+            if (cb == null) return;
             Uri[] results = null;
             if (resultCode == RESULT_OK && data != null) {
                 Uri single = data.getData();
@@ -237,8 +371,23 @@ public class MainActivity extends Activity {
                     results = new Uri[]{single};
                 }
             }
-            filePathCallback.onReceiveValue(results);
-            filePathCallback = null;
+            cb.onReceiveValue(results);
+        } else if (requestCode == REQ_VOICE_RECOG) {
+            String spoken = "";
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (matches != null && !matches.isEmpty() && matches.get(0) != null) {
+                    spoken = matches.get(0).trim();
+                }
+            }
+            final String target = pendingVoiceTarget != null ? pendingVoiceTarget : "smart";
+            final String jsTarget = JSONObject.quote(target);
+            final String jsText = JSONObject.quote(spoken);
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__onNativeVoiceResult && window.__onNativeVoiceResult(" + jsTarget + "," + jsText + ")", null);
+                }
+            });
         }
     }
 
@@ -277,6 +426,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        vaultExecutor.shutdown();
+        ioExecutor.shutdown();
         if (webView != null) {
             webView.destroy();
             webView = null;
@@ -290,141 +441,242 @@ public class MainActivity extends Activity {
             return true;
         }
 
+        // Non-blocking background atomic write so saveState() never lags the UI
         @JavascriptInterface
-        public boolean saveVault(String json) {
+        public boolean saveVault(final String json) {
             if (json == null || json.isEmpty()) return false;
-            synchronized (vaultLock) {
-                try {
-                    File dir = getFilesDir();
-                    File mainFile = new File(dir, VAULT_FILE);
-                    File bakFile = new File(dir, VAULT_BAK);
-                    File tmpFile = new File(dir, VAULT_FILE + ".tmp");
+            latestVaultCache = json;
+            vaultExecutor.execute(() -> {
+                synchronized (vaultLock) {
+                    try {
+                        File dir = getFilesDir();
+                        File mainFile = new File(dir, VAULT_FILE);
+                        File bakFile = new File(dir, VAULT_BAK);
+                        File tmpFile = new File(dir, VAULT_FILE + ".tmp");
 
-                    byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-                    try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
-                        fos.write(bytes);
-                        fos.getFD().sync();
-                    }
+                        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+                        try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
+                            fos.write(bytes);
+                            fos.flush();
+                        }
 
-                    if (mainFile.exists()) {
-                        if (bakFile.exists()) bakFile.delete();
-                        mainFile.renameTo(bakFile);
-                    }
-                    return tmpFile.renameTo(mainFile);
-                } catch (Exception e) {
-                    return false;
+                        if (mainFile.exists()) {
+                            if (bakFile.exists()) bakFile.delete();
+                            mainFile.renameTo(bakFile);
+                        }
+                        tmpFile.renameTo(mainFile);
+                    } catch (Exception ignored) {}
                 }
-            }
+            });
+            return true;
         }
 
         @JavascriptInterface
         public String loadVault() {
+            if (latestVaultCache != null && !latestVaultCache.isEmpty()) return latestVaultCache;
             synchronized (vaultLock) {
                 File dir = getFilesDir();
                 String primary = readUtf8File(new File(dir, VAULT_FILE));
-                if (primary != null && !primary.trim().isEmpty()) return primary;
+                if (primary != null && !primary.trim().isEmpty()) {
+                    latestVaultCache = primary;
+                    return primary;
+                }
                 String backup = readUtf8File(new File(dir, VAULT_BAK));
-                return backup != null ? backup : "";
+                if (backup != null && !backup.trim().isEmpty()) {
+                    latestVaultCache = backup;
+                    return backup;
+                }
+                return "";
             }
         }
 
         private String readUtf8File(File f) {
             if (f == null || !f.exists() || !f.isFile()) return null;
-            try (FileInputStream fis = new FileInputStream(f);
-                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
-                return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            try {
+                return readStreamToUtf8(new FileInputStream(f));
             } catch (Exception e) {
                 return null;
             }
         }
 
+        // Fast zero-Base64 text save directly to root Downloads on background thread
         @JavascriptInterface
-        public boolean exportToDownloads(String filename, String mimeType, String base64Data) {
+        public boolean exportTextToDownloads(final String filename, final String mimeType, final String textContent) {
+            if (textContent == null) return false;
+            ioExecutor.execute(() -> {
+                byte[] data = textContent.getBytes(StandardCharsets.UTF_8);
+                boolean ok = writeBytesToDownloadsSync(filename, mimeType, data);
+                if (!ok) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذّر حفظ الملف في التنزيلات", Toast.LENGTH_SHORT).show());
+                }
+            });
+            return true;
+        }
+
+        // Async binary save directly to root Downloads
+        @JavascriptInterface
+        public boolean exportToDownloads(final String filename, final String mimeType, final String base64Data) {
+            if (base64Data == null) return false;
+            ioExecutor.execute(() -> {
+                try {
+                    byte[] data = Base64.decode(base64Data, Base64.DEFAULT);
+                    boolean ok = writeBytesToDownloadsSync(filename, mimeType, data);
+                    if (!ok) {
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذّر حفظ الملف في التنزيلات", Toast.LENGTH_SHORT).show());
+                    }
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذّر تجهيز الملف للحفظ", Toast.LENGTH_SHORT).show());
+                }
+            });
+            return true;
+        }
+
+        // Instant in-app backup list from Downloads (scans root Downloads + Downloads/Sarfiyati)
+        @JavascriptInterface
+        public String listSavedBackups() {
+            JSONArray arr = new JSONArray();
             try {
-                String safeName = sanitizeFilename(filename);
-                String safeMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType : "application/octet-stream";
-                byte[] data = Base64.decode(base64Data, Base64.DEFAULT);
-
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Sarfiyati");
-                    values.put(MediaStore.Downloads.IS_PENDING, 1);
-
-                    ContentResolver resolver = getContentResolver();
-                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) return false;
-                    try (OutputStream os = resolver.openOutputStream(uri)) {
-                        if (os == null) return false;
-                        os.write(data);
-                        os.flush();
+                    String[] proj = new String[]{
+                            MediaStore.Downloads._ID,
+                            MediaStore.Downloads.DISPLAY_NAME,
+                            MediaStore.Downloads.SIZE,
+                            MediaStore.Downloads.DATE_MODIFIED
+                    };
+                    String sel = MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                    String[] args = new String[]{"%.json", "%.sarfiyati"};
+                    String sort = MediaStore.Downloads.DATE_MODIFIED + " DESC";
+                    try (Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, sel, args, sort)) {
+                        if (c != null) {
+                            int idCol = c.getColumnIndexOrThrow(MediaStore.Downloads._ID);
+                            int nameCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME);
+                            int sizeCol = c.getColumnIndexOrThrow(MediaStore.Downloads.SIZE);
+                            int modCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DATE_MODIFIED);
+                            int count = 0;
+                            while (c.moveToNext() && count < 25) {
+                                String name = c.getString(nameCol);
+                                if (name == null) continue;
+                                long id = c.getLong(idCol);
+                                Uri uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
+                                JSONObject o = new JSONObject();
+                                o.put("ref", uri.toString());
+                                o.put("name", name);
+                                o.put("size", c.getLong(sizeCol));
+                                o.put("modified", c.getLong(modCol) * 1000L);
+                                arr.put(o);
+                                count++;
+                            }
+                        }
                     }
-                    values.clear();
-                    values.put(MediaStore.Downloads.IS_PENDING, 0);
-                    resolver.update(uri, values, null, null);
                 } else {
-                    File dlDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Sarfiyati");
-                    if (!dlDir.exists()) dlDir.mkdirs();
-                    if (!dlDir.canWrite()) {
-                        dlDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                        if (dlDir != null && !dlDir.exists()) dlDir.mkdirs();
+                    ArrayList<File> files = new ArrayList<>();
+                    File rootDl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    File subDl = new File(rootDl, "Sarfiyati");
+                    for (File dir : new File[]{rootDl, subDl}) {
+                        if (dir != null && dir.exists() && dir.isDirectory()) {
+                            File[] list = dir.listFiles();
+                            if (list != null) {
+                                for (File f : list) {
+                                    String n = f.getName().toLowerCase(Locale.ROOT);
+                                    if (f.isFile() && (n.endsWith(".json") || n.endsWith(".sarfiyati"))) {
+                                        files.add(f);
+                                    }
+                                }
+                            }
+                        }
                     }
-                    File out = new File(dlDir, safeName);
+                    files.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                    for (int i = 0; i < Math.min(25, files.size()); i++) {
+                        File f = files.get(i);
+                        JSONObject o = new JSONObject();
+                        o.put("ref", "file:" + f.getAbsolutePath());
+                        o.put("name", f.getName());
+                        o.put("size", f.length());
+                        o.put("modified", f.lastModified());
+                        arr.put(o);
+                    }
+                }
+            } catch (Exception ignored) {}
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String readSavedBackup(String ref) {
+            if (ref == null || ref.trim().isEmpty()) return "";
+            try {
+                if (ref.startsWith("content://")) {
+                    InputStream is = getContentResolver().openInputStream(Uri.parse(ref));
+                    return readStreamToUtf8(is);
+                } else if (ref.startsWith("file:")) {
+                    File f = new File(ref.substring(5));
+                    if (f.exists() && f.isFile()) {
+                        return readStreamToUtf8(new FileInputStream(f));
+                    }
+                }
+            } catch (Exception ignored) {}
+            return "";
+        }
+
+        @JavascriptInterface
+        public boolean shareFile(final String filename, final String mimeType, final String base64Data, final String title) {
+            if (base64Data == null) return false;
+            ioExecutor.execute(() -> {
+                try {
+                    String safeName = sanitizeFilename(filename);
+                    String safeMime = cleanMimeType(mimeType, safeName);
+                    byte[] data = Base64.decode(base64Data, Base64.DEFAULT);
+
+                    File sharedDir = new File(getCacheDir(), "shared");
+                    if (!sharedDir.exists()) sharedDir.mkdirs();
+                    File out = new File(sharedDir, safeName);
                     try (FileOutputStream fos = new FileOutputStream(out)) {
                         fos.write(data);
                         fos.flush();
                     }
+
+                    Uri contentUri = new Uri.Builder()
+                            .scheme("content")
+                            .authority(VaultFileProvider.AUTHORITY)
+                            .appendPath(safeName)
+                            .build();
+
+                    runOnUiThread(() -> {
+                        try {
+                            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                            shareIntent.setType(safeMime);
+                            shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                            if (title != null && !title.trim().isEmpty()) {
+                                shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                            }
+                            shareIntent.setClipData(ClipData.newRawUri(safeName, contentUri));
+                            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(shareIntent, title != null ? title : "مشاركة ملف"));
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "تعذّر فتح قائمة المشاركة", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذّر تجهيز الملف للمشاركة", Toast.LENGTH_SHORT).show());
                 }
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
+            });
+            return true;
         }
 
         @JavascriptInterface
-        public boolean shareFile(String filename, String mimeType, String base64Data, String title) {
-            try {
-                String safeName = sanitizeFilename(filename);
-                String safeMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType : "application/octet-stream";
-                byte[] data = Base64.decode(base64Data, Base64.DEFAULT);
-
-                File sharedDir = new File(getCacheDir(), "shared");
-                if (!sharedDir.exists()) sharedDir.mkdirs();
-                File out = new File(sharedDir, safeName);
-                try (FileOutputStream fos = new FileOutputStream(out)) {
-                    fos.write(data);
-                    fos.flush();
+        public boolean startNativeVoice(final String target) {
+            pendingVoiceTarget = (target != null && !target.trim().isEmpty()) ? target : "smart";
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-IQ");
+                    i.putExtra(RecognizerIntent.EXTRA_PROMPT, "تكلّم بالعراقي: مثلاً 25 ألف مسواق");
+                    startActivityForResult(i, REQ_VOICE_RECOG);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "خدمة التعرف الصوتي غير مثبّتة على هذا الجهاز — استخدم مايك الكيبورد", Toast.LENGTH_LONG).show();
                 }
-
-                Uri contentUri = new Uri.Builder()
-                        .scheme("content")
-                        .authority(VaultFileProvider.AUTHORITY)
-                        .appendPath(safeName)
-                        .build();
-
-                runOnUiThread(() -> {
-                    try {
-                        Intent shareIntent = new Intent(Intent.ACTION_SEND);
-                        shareIntent.setType(safeMime);
-                        shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
-                        if (title != null && !title.trim().isEmpty()) {
-                            shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
-                        }
-                        shareIntent.setClipData(ClipData.newRawUri(safeName, contentUri));
-                        shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        startActivity(Intent.createChooser(shareIntent, title != null ? title : "مشاركة ملف"));
-                    } catch (Exception e) {
-                        Toast.makeText(MainActivity.this, "تعذّر فتح قائمة المشاركة", Toast.LENGTH_SHORT).show();
-                    }
-                });
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
+            });
+            return true;
         }
 
         @JavascriptInterface
@@ -451,6 +703,7 @@ public class MainActivity extends Activity {
                     Window window = getWindow();
                     window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
                     window.setStatusBarColor(color);
+                    if (rootLayout != null) rootLayout.setBackgroundColor(color);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         WindowInsetsController ctrl = window.getInsetsController();
                         if (ctrl != null) {
