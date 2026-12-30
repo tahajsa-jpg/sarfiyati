@@ -372,6 +372,26 @@
     .ai-chip { padding: 5px 10px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text); transition: border-color 0.15s, background 0.15s; }
     .ai-chip:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
     .ai-answer-box { background: var(--surface); border: 1px solid var(--primary-border); border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.65; }
+    .fault-panel { border: 1.5px solid rgba(196, 86, 92, 0.34); background: linear-gradient(160deg, rgba(196, 86, 92, 0.06) 0%, var(--surface) 50%); }
+    .fault-panel.fault-clean { border-color: rgba(47, 133, 104, 0.38); background: linear-gradient(160deg, rgba(47, 133, 104, 0.07) 0%, var(--surface) 50%); }
+    .fault-item { background: var(--surface); border: 1px solid var(--border); border-inline-start: 4px solid var(--error); border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 5px; }
+    .fault-item.warn { border-inline-start-color: var(--warning); }
+    .fault-item.info { border-inline-start-color: var(--primary); }
+    .fault-item.ok { border-inline-start-color: var(--success); }
+    .fault-fix { font-size: 11.5px; color: var(--primary); background: var(--primary-soft); border-radius: 8px; padding: 6px 9px; margin-top: 2px; line-height: 1.5; }
+    .ov-type-group { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .ov-type-group[open] { border-color: var(--primary-border); }
+    .ov-type-summary { list-style: none; cursor: pointer; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; user-select: none; }
+    .ov-type-summary::-webkit-details-marker { display: none; }
+    .ov-type-group.type-ess { border-inline-start: 4px solid var(--chart-ess); }
+    .ov-type-group.type-lux { border-inline-start: 4px solid var(--chart-lux); }
+    .ov-type-chev { font-size: 18px; font-weight: 800; color: var(--muted); transition: transform 0.18s; flex-shrink: 0; }
+    .ov-type-group[open] .ov-type-chev { transform: rotate(-90deg); color: var(--primary); }
+    .ov-type-body { border-top: 1px solid var(--border); background: var(--surface); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .ov-cat-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; border-bottom: 1px dashed var(--border); }
+    .ov-cat-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); color: var(--text); }
+    .ov-tx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    .ov-tx-row:last-child { border-bottom: none; padding-bottom: 2px; }
     .btn-voice { background: var(--surface-alt); border: 1px solid var(--border); color: var(--text); }
     .btn-voice:hover { border-color: var(--primary); color: var(--primary); }
     .btn-voice.listening { background: #be5259 !important; color: #ffffff !important; border-color: #be5259 !important; animation: voicePulse 1.1s infinite; }
@@ -522,7 +542,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.7</span>
+            <span class="pill">v4.8</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -775,6 +795,22 @@
         </div>
       </div>
 
+      <!-- Grouped Essential & Luxury Spending Details in Main Overview -->
+      <div class="card col" id="ov-grouped-card">
+        <div class="between wrap" style="gap:8px">
+          <div class="min-w-0">
+            <h2>📋 عمليات الصرف مرتّبة (أساسي وكماليات)</h2>
+            <p class="muted">المجموع الكلي لكل نوع وبداخله تفاصيل الصرفيات والأقسام</p>
+          </div>
+          <div class="row wrap" style="gap:6px">
+            <span id="ov-tx-grand-total" class="pill tabular secret-num"></span>
+            <button type="button" id="btn-ov-toggle-groups" onclick="toggleAllOverviewGroups()" class="btn btn-outline" style="padding:5px 10px;font-size:11.5px">طي / فتح الكل</button>
+            <button type="button" onclick="switchTab('transactions')" class="btn-link">كل العمليات ←</button>
+          </div>
+        </div>
+        <div id="recent-tx-list" class="col" style="gap:10px"></div>
+      </div>
+
       <!-- Upgraded Interactive Charts Suite -->
       <div class="grid-12">
         <div class="card col">
@@ -844,14 +880,6 @@
           </div>
           <div id="multimonth-chart" style="width:100%;overflow-x:auto"></div>
         </div>
-      </div>
-
-      <div class="card col">
-        <div class="between">
-          <h2>أحدث العمليات</h2>
-          <button onclick="switchTab('transactions')" class="btn-link">عرض الكل</button>
-        </div>
-        <div id="recent-tx-list"></div>
       </div>
     </section>
     <script>
@@ -1543,6 +1571,20 @@
       </div>
 
       <div id="report-kpi-grid" class="grid-4"></div>
+
+      <!-- Spending Faults & Leaks Diagnosis Panel -->
+      <div id="rep-faults-card" class="card fault-panel col" style="gap:10px">
+        <div class="between wrap" style="gap:8px">
+          <div class="min-w-0">
+            <div class="row wrap" style="gap:6px">
+              <h2>🔍 تشخيص الخلل ونقاط التسرب بالصرفيات</h2>
+              <span id="rep-faults-badge" class="pill"></span>
+            </div>
+            <p id="rep-faults-summary" class="muted" style="margin-top:3px"></p>
+          </div>
+        </div>
+        <div id="rep-faults-list" class="col" style="gap:8px"></div>
+      </div>
 
       <div id="rep-charts-card" class="card col" style="gap:10px">
         <div class="between wrap">
@@ -2241,7 +2283,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.7</strong>
+          <strong id="net-modal-version" class="tabular">v4.8</strong>
         </div>
         <div id="net-ota-note" class="between hidden">
           <span class="muted">نظام التحديث</span>

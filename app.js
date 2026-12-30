@@ -33,6 +33,7 @@
         "recent-tx-list","tx-list","goals-grid","debts-grid","recurring-list","pending-list",
         "spouse-drafts-list","print-report-sheet","print-preview-body","budget-list",
         "rep-cat-table-wrap","rep-tx-table-wrap","rep-finance-summary","report-kpi-grid","rep-chart-preview-wrap",
+        "rep-faults-list","rep-faults-summary","ov-tx-grand-total",
         "ai-insights-list","ai-action-plan","ai-score-ring","donut-chart","donut-container",
         "donut-legend","daily-chart","weekly-chart","budget-vs-actual-chart","multimonth-chart",
         "months-table","cats-settings-list","kpi-income","kpi-spent","kpi-remaining",
@@ -187,7 +188,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.7";
+    const APP_VERSION = "4.8";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -505,6 +506,13 @@
       const [y, m] = mk.split("-").map(Number);
       const dt = new Date(y, m - 1 + delta, 1);
       return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    }
+    function getLocalDateISO(dt) {
+      const d = dt instanceof Date ? dt : new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+    function getLocalMonthKey(dt) {
+      return getLocalDateISO(dt).slice(0, 7);
     }
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -1016,7 +1024,7 @@
     }
 
     async function quickVaultSaveToDevice() {
-      const filename = `sarfiyati-vault-${new Date().toISOString().slice(0, 10)}.json`;
+      const filename = `sarfiyati-vault-${getLocalDateISO()}.json`;
       const jsonText = JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2);
       const blob = new Blob([jsonText], { type: "application/json" });
       await saveBlobToDevice(blob, filename, jsonText);
@@ -1548,7 +1556,7 @@
       const essSum = m.transactions.filter(t => t.type === "essential").reduce((s, t) => s + t.amount, 0);
       const luxSum = m.transactions.filter(t => t.type === "luxury").reduce((s, t) => s + t.amount, 0);
       const essPct = spent > 0 ? Math.round((essSum / spent) * 100) : 0;
-      const luxPct = spent > 0 ? Math.round((luxSum / spent) * 100) : 0;
+      const luxPct = spent > 0 ? Math.max(0, 100 - essPct) : 0;
       const luxLimit = state.settings.luxuryLimitPct;
 
       document.getElementById("lbl-lux-limit").textContent = `${luxLimit}%`;
@@ -1809,14 +1817,109 @@
         </div>`;
     }
 
+    let ovGroupOpenState = { essential: true, luxury: true };
+    function toggleAllOverviewGroups() {
+      const anyOpen = ovGroupOpenState.essential || ovGroupOpenState.luxury;
+      ovGroupOpenState.essential = !anyOpen;
+      ovGroupOpenState.luxury = !anyOpen;
+      document.querySelectorAll("#recent-tx-list details.ov-type-group").forEach(det => {
+        det.open = !anyOpen;
+      });
+    }
     function renderRecentTx(transactions) {
       const el = document.getElementById("recent-tx-list");
-      const sorted = [...transactions].sort((a, b) => (b.date.localeCompare(a.date) || b.createdAt - a.createdAt)).slice(0, 5);
-      if (!sorted.length) { el.innerHTML = `<p class="muted" style="text-align:center;padding:16px">لا توجد عمليات مسجلة في هذا الشهر بعد.</p>`; return; }
-      el.innerHTML = sorted.map(t => {
-        const cat = getCategory(t.category);
-        return `<div class="recent-row"><div class="row min-w-0"><span class="icon-box" style="width:34px;height:34px;font-size:15px;background:${cat.color}22">${cat.icon}</span><div class="min-w-0"><p class="truncate" style="font-weight:700;font-size:13px">${escapeHtml(t.note || cat.name)}</p><p class="muted truncate">${escapeHtml(cat.name)} • ${t.date}${t.approvedFrom ? ` • 💐 ${escapeHtml(t.approvedFrom)}` : ""}</p></div></div><strong class="tabular secret-num" style="flex-shrink:0">${fmtIQD(t.amount)}</strong></div>`;
-      }).join("");
+      const grandEl = document.getElementById("ov-tx-grand-total");
+      const toggleBtn = document.getElementById("btn-ov-toggle-groups");
+      const sorted = [...transactions].sort((a, b) => (b.date.localeCompare(a.date) || b.createdAt - a.createdAt));
+      const totalSpent = sorted.reduce((s, t) => s + t.amount, 0);
+      if (grandEl) grandEl.textContent = sorted.length ? `المجموع: ${fmtIQD(totalSpent)} • ${sorted.length} عملية` : "0 د.ع";
+      if (toggleBtn) toggleBtn.classList.toggle("hidden", !sorted.length);
+      if (!sorted.length) {
+        el.innerHTML = `<p class="muted" style="text-align:center;padding:18px">لا توجد عمليات صرف مسجلة في هذا الشهر بعد. أضف أول صرف من الأعلى وسيترتب تلقائياً بين الأساسي والكماليات.</p>`;
+        return;
+      }
+
+      const essTxs = sorted.filter(t => t.type === "essential");
+      const luxTxs = sorted.filter(t => t.type !== "essential");
+      const essSum = essTxs.reduce((s, t) => s + t.amount, 0);
+      const luxSum = luxTxs.reduce((s, t) => s + t.amount, 0);
+      const essPct = totalSpent > 0 ? Math.round((essSum / totalSpent) * 100) : 0;
+      const luxPct = totalSpent > 0 ? Math.max(0, 100 - essPct) : 0;
+      const luxLimit = state.settings.luxuryLimitPct || 25;
+
+      const buildGroupHtml = (key, title, icon, cls, sum, pct, list, extraBadgeHtml) => {
+        const catSub = {};
+        list.forEach(t => { catSub[t.category] = (catSub[t.category] || 0) + t.amount; });
+        const catChips = Object.entries(catSub)
+          .sort((a, b) => b[1] - a[1])
+          .map(([cid, amt]) => {
+            const c = getCategory(cid);
+            return `<span class="ov-cat-chip">${c.icon} ${escapeHtml(c.name)}: <span class="tabular secret-num">${fmtShort(amt)}</span></span>`;
+          }).join("");
+
+        const rowsHtml = list.length
+          ? list.map(t => {
+              const cat = getCategory(t.category);
+              return `
+                <div class="ov-tx-row">
+                  <div class="row min-w-0" style="gap:9px">
+                    <span class="icon-box" style="width:32px;height:32px;font-size:14px;background:${cat.color}22">${cat.icon}</span>
+                    <div class="min-w-0">
+                      <p class="truncate" style="font-weight:700;font-size:13px">${escapeHtml(t.note || cat.name)}</p>
+                      <p class="muted truncate">${escapeHtml(cat.name)} • ${t.date}${t.approvedFrom ? ` • 💐 ${escapeHtml(t.approvedFrom)}` : ""}</p>
+                    </div>
+                  </div>
+                  <div class="row" style="gap:4px;flex-shrink:0">
+                    <strong class="tabular secret-num" style="font-size:13px">${fmtIQD(t.amount)}</strong>
+                    <button type="button" onclick="openTxModal('${t.id}')" class="btn-ghost" style="padding:4px 6px;font-size:12px" title="تعديل العملية">✏️</button>
+                  </div>
+                </div>`;
+            }).join("")
+          : `<p class="muted" style="text-align:center;padding:10px;font-size:12px">لا توجد صرفيات ${key === "essential" ? "أساسية" : "كمالية"} في هذا الشهر.</p>`;
+
+        return `
+          <details class="ov-type-group ${cls}" data-ov-group="${key}" ${ovGroupOpenState[key] ? "open" : ""}>
+            <summary class="ov-type-summary">
+              <div class="row min-w-0" style="gap:10px">
+                <span style="font-size:20px;line-height:1">${icon}</span>
+                <div class="min-w-0">
+                  <div class="row wrap" style="gap:6px">
+                    <strong style="font-size:14px">${title}</strong>
+                    <span class="pill tabular" style="font-size:11px">${list.length} عملية • ${pct}%</span>
+                    ${extraBadgeHtml || ""}
+                  </div>
+                  <p class="muted" style="font-size:11.5px;margin-top:2px">اضغط لعرض أو إخفاء تفاصيل الصرفيات</p>
+                </div>
+              </div>
+              <div class="row" style="gap:8px;flex-shrink:0">
+                <div style="text-align:left">
+                  <div class="muted" style="font-size:10.5px">المجموع الكلي</div>
+                  <strong class="tabular secret-num" style="font-size:15px;color:${key === "essential" ? "var(--chart-ess)" : "var(--chart-lux)"}">${fmtIQD(sum)}</strong>
+                </div>
+                <span class="ov-type-chev">‹</span>
+              </div>
+            </summary>
+            <div class="ov-type-body">
+              ${catChips ? `<div class="ov-cat-chips">${catChips}</div>` : ""}
+              <div>${rowsHtml}</div>
+            </div>
+          </details>`;
+      };
+
+      const luxWarnBadge = luxSum > 0 && luxPct > luxLimit
+        ? `<span class="pill pill-err" style="font-size:10.5px">⚠️ تجاوز الحد (${luxLimit}%)</span>`
+        : "";
+
+      el.innerHTML =
+        buildGroupHtml("essential", "الصرفيات الأساسية", "🟢", "type-ess", essSum, essPct, essTxs, "") +
+        buildGroupHtml("luxury", "صرفيات الكماليات", "🟣", "type-lux", luxSum, luxPct, luxTxs, luxWarnBadge);
+
+      el.querySelectorAll("details.ov-type-group").forEach(det => {
+        det.addEventListener("toggle", () => {
+          const k = det.getAttribute("data-ov-group");
+          if (k) ovGroupOpenState[k] = det.open;
+        });
+      });
     }
 
     // =========================================================================
@@ -1880,6 +1983,7 @@
       const debtsOwed = state.debts.filter(d => d.direction === "owed").reduce((s, d) => s + Math.max(0, d.total - d.paid), 0);
       return {
         isAll,
+        monthCount: Math.max(1, keys.length),
         title: isAll ? `التقرير المالي الشامل (${keys.length} أشهر)` : `التقرير المالي — ${formatMonthLabel(currentMonth)}`,
         scopeLabel: isAll ? `كل الأشهر (${keys.length})` : formatMonthLabel(currentMonth),
         generatedAt: new Date().toLocaleString("ar-IQ"),
@@ -1889,6 +1993,260 @@
         monthSeries, dailySeries
       };
     }
+
+    function buildSpendingFaults(r) {
+      const items = [];
+      let totalLeak = 0;
+
+      if (!r.txs.length && r.income === 0) {
+        return {
+          status: "empty",
+          badgeText: "بانتظار البيانات",
+          badgeCls: "pill",
+          summary: "أضف دخلك وعمليات الصرف أولاً حتى يشخّص التطبيق أماكن الخلل والتسرب بدقة.",
+          totalLeak: 0,
+          items: [{
+            severity: "info",
+            badge: "💡 ملاحظة",
+            title: "لا توجد عمليات صرف مسجلة في هذه الفترة بعد",
+            detail: "بمجرد تسجيل مصاريفك اليومية سيقوم النظام تلقائياً بكشف التجاوزات، الكماليات الزائدة، والنثريات المتكررة.",
+            fix: "سجّل أول عملية صرف من الشاشة الرئيسية أو استورد نسختك الاحتياطية."
+          }]
+        };
+      }
+
+      const luxLimit = state.settings.luxuryLimitPct || 25;
+      const microLimit = state.settings.microLimit || 25000;
+      const luxPct = r.spent > 0 ? Math.round((r.luxury / r.spent) * 100) : 0;
+
+      // 1. Income Deficit (Critical)
+      if (r.income > 0 && r.remaining < 0) {
+        const deficit = Math.abs(r.remaining);
+        const top2 = r.catRows.filter(x => x.spent > 0).slice(0, 2);
+        const drivers = top2.map(x => `«${x.cat.icon} ${x.cat.name}» (${fmtIQD(x.spent)})`).join(" و ");
+        totalLeak += deficit;
+        items.push({
+          severity: "err",
+          badge: "🔴 خلل حرج — عجز",
+          title: `صرفك تجاوز دخلك بعجز قدره ${fmtIQD(deficit)}`,
+          detail: `إجمالي الصرف (${fmtIQD(r.spent)}) أعلى من الدخل (${fmtIQD(r.income)})${drivers ? ` — أبرز أسباب الضغط: ${drivers}` : ""}.`,
+          fix: `أوقف مصاريف الكماليات فوراً وقلّص الصرف بمقدار ${fmtIQD(deficit)} للعودة للتوازن.`
+        });
+      }
+
+      // 2. Budget Overruns per category (Exact culprits!)
+      const overCats = r.catRows.filter(x => x.budget > 0 && x.spent > x.budget).sort((a, b) => (b.spent - b.budget) - (a.spent - a.budget));
+      overCats.forEach(x => {
+        const over = x.spent - x.budget;
+        const overPct = Math.round((over / x.budget) * 100);
+        const catTxs = r.txs.filter(t => t.category === x.cat.id).sort((a, b) => b.amount - a.amount);
+        const biggest = catTxs[0];
+        totalLeak += over;
+        items.push({
+          severity: "err",
+          badge: "🔴 تجاوز ميزانية",
+          title: `خلل في قسم «${x.cat.icon} ${x.cat.name}»: زيادة +${fmtIQD(over)} (+${overPct}% فوق السقف)`,
+          detail: `صرفت ${fmtIQD(x.spent)} من أصل ميزانية ${fmtIQD(x.budget)} (${catTxs.length} عمليات)${biggest ? ` — أكبر عملية فيه: «${biggest.note || x.cat.name}» بمبلغ ${fmtIQD(biggest.amount)} (${biggest.date})` : ""}.`,
+          fix: `قلّص الصرف في «${x.cat.name}» بمقدار ${fmtIQD(over)} أو راجع سقف ميزانيته الشهري.`
+        });
+      });
+
+      // 3. Luxury Overspending
+      if (r.spent > 0 && luxPct > luxLimit) {
+        const allowedLux = Math.round((r.spent * luxLimit) / 100);
+        const luxExcess = Math.max(0, r.luxury - allowedLux);
+        const luxTxs = r.txs.filter(t => t.type !== "essential").sort((a, b) => b.amount - a.amount);
+        const topLuxTx = luxTxs[0];
+        const luxCatTotals = {};
+        luxTxs.forEach(t => { luxCatTotals[t.category] = (luxCatTotals[t.category] || 0) + t.amount; });
+        const topLuxCatEntry = Object.entries(luxCatTotals).sort((a, b) => b[1] - a[1])[0];
+        const topLuxCat = topLuxCatEntry ? getCategory(topLuxCatEntry[0]) : null;
+        if (overCats.length === 0) totalLeak += luxExcess;
+        items.push({
+          severity: "err",
+          badge: "🔴 تضخّم كماليات",
+          title: `الكماليات وصلت ${luxPct}% من صرفك (الحد الآمن ${luxLimit}%)`,
+          detail: `مجموع الكماليات ${fmtIQD(r.luxury)} بزيادة ${fmtIQD(luxExcess)} عن الحد${topLuxCat ? ` — أكثرها في «${topLuxCat.icon} ${topLuxCat.name}» (${fmtIQD(topLuxCatEntry[1])})` : ""}${topLuxTx ? `، وأكبرها «${topLuxTx.note || getCategory(topLuxTx.category).name}» (${fmtIQD(topLuxTx.amount)})` : ""}.`,
+          fix: `خفّض المشتريات الكمالية بمقدار ${fmtIQD(luxExcess)} للرجوع للحد الآمن.`
+        });
+      }
+
+      // 4. Micro-Expenses Hidden Leak
+      const microTxs = r.txs.filter(t => t.amount <= microLimit);
+      const microSum = microTxs.reduce((s, t) => s + t.amount, 0);
+      const microPct = r.spent > 0 ? Math.round((microSum / r.spent) * 100) : 0;
+      if (r.spent > 0 && microSum > 0 && (microPct >= 12 || microTxs.length >= 6)) {
+        const monthlyMicro = Math.round(microSum / r.monthCount);
+        const microCats = {};
+        microTxs.forEach(t => { microCats[t.category] = (microCats[t.category] || 0) + t.amount; });
+        const topMicroEntry = Object.entries(microCats).sort((a, b) => b[1] - a[1])[0];
+        const topMicroCat = topMicroEntry ? getCategory(topMicroEntry[0]) : null;
+        items.push({
+          severity: "warn",
+          badge: "🟠 تسرب نثريات",
+          title: `تسرب خفي بالمبالغ الصغيرة: ${fmtIQD(microSum)} (${microTxs.length} عمليات • ${microPct}% من صرفك)`,
+          detail: `كل عملية أقل من ${fmtIQD(microLimit)} تبدو بسيطة لكنها تعادل ${fmtIQD(monthlyMicro * 12)} سنوياً${topMicroCat ? ` — أغلبها في «${topMicroCat.icon} ${topMicroCat.name}» (${fmtIQD(topMicroEntry[1])})` : ""}.`,
+          fix: `خصص ميزانية أسبوعية ثابتة للنثريات (${fmtIQD(Math.round((monthlyMicro * 0.7) / 4))}/أسبوع) لتوفير ~30% مباشرة.`
+        });
+      }
+
+      // 5. Month-over-Month Jump (Category & Overall)
+      if (!r.isAll && r.spent > 0) {
+        const prevKey = shiftMonthKey(currentMonth, -1);
+        const pm = state.months[prevKey];
+        if (pm && pm.transactions && pm.transactions.length) {
+          const prevSpent = pm.transactions.reduce((s, t) => s + t.amount, 0);
+          const prevCatMap = {};
+          pm.transactions.forEach(t => { prevCatMap[t.category] = (prevCatMap[t.category] || 0) + t.amount; });
+          const biggestJump = r.catRows
+            .map(x => ({ cat: x.cat, cur: x.spent, prev: prevCatMap[x.cat.id] || 0, diff: x.spent - (prevCatMap[x.cat.id] || 0) }))
+            .filter(x => x.prev > 0 && x.diff >= 50000 && x.diff / x.prev >= 0.25)
+            .sort((a, b) => b.diff - a.diff)[0];
+          const overallJumpPct = prevSpent > 0 ? Math.round(((r.spent - prevSpent) / prevSpent) * 100) : 0;
+          if (biggestJump) {
+            items.push({
+              severity: "warn",
+              badge: "🟠 قفزة بالصرف",
+              title: `ارتفاع ملحوظ في «${biggestJump.cat.icon} ${biggestJump.cat.name}» عن ${formatMonthLabel(prevKey)} (+${fmtIQD(biggestJump.diff)})`,
+              detail: `صرفت فيه ${fmtIQD(biggestJump.cur)} هذا الشهر مقارنة بـ ${fmtIQD(biggestJump.prev)} الشهر الماضي${overallJumpPct > 15 ? ` (وصرفك الإجمالي ارتفع +${overallJumpPct}%)` : ""}.`,
+              fix: `راجع فواتير «${biggestJump.cat.name}» وتأكد هل الزيادة طارئة أم عادة متكررة.`
+            });
+          } else if (overallJumpPct > 20) {
+            items.push({
+              severity: "warn",
+              badge: "🟠 ارتفاع عن الشهر السابق",
+              title: `إجمالي صرفك ارتفع بنسبة +${overallJumpPct}% عن ${formatMonthLabel(prevKey)}`,
+              detail: `الزيادة قدرها +${fmtIQD(r.spent - prevSpent)} (${fmtIQD(r.spent)} مقابل ${fmtIQD(prevSpent)}).`,
+              fix: `قارن الشهرين من تبويب «المقارنة» لمعرفة البنود اللي سببت الزيادة.`
+            });
+          }
+        }
+      }
+
+      // 6. High Concentration in 1 Category or Single-Day Spike
+      if (r.spent > 0) {
+        const activeCats = r.catRows.filter(x => x.spent > 0);
+        if (activeCats.length >= 2 && activeCats[0].pct >= 45) {
+          items.push({
+            severity: "warn",
+            badge: "🟡 تركّز عالي",
+            title: `قسم «${activeCats[0].cat.icon} ${activeCats[0].cat.name}» يلتهم ${activeCats[0].pct}% من صرفك وحده`,
+            detail: `مجموعه ${fmtIQD(activeCats[0].spent)} من أصل ${fmtIQD(r.spent)} — أي خلل بسيط فيه يؤثر مباشرة على ميزانيتك كلها.`,
+            fix: `قسّم مشتريات «${activeCats[0].cat.name}» على دفعات أسبوعية وحدد له سقفاً واضحاً.`
+          });
+        }
+        if (!r.isAll && r.txs.length >= 4) {
+          const byDate = {};
+          r.txs.forEach(t => { byDate[t.date] = (byDate[t.date] || 0) + t.amount; });
+          const peak = Object.entries(byDate).sort((a, b) => b[1] - a[1])[0];
+          const peakPct = peak ? Math.round((peak[1] / r.spent) * 100) : 0;
+          if (peak && peakPct >= 35) {
+            const peakCount = r.txs.filter(t => t.date === peak[0]).length;
+            items.push({
+              severity: "info",
+              badge: "🟡 ذروة يوم واحد",
+              title: `تركّز صرف بيوم واحد (${peak[0]}): ${fmtIQD(peak[1])} (${peakPct}% من الشهر)`,
+              detail: `تم تسجيل ${peakCount} عملية في هذا اليوم وحده — يُفضّل التخطيط للمشتريات الكبيرة مسبقاً بدل صرفها دفعة واحدة.`,
+              fix: `وزّع المشتريات الكبيرة على خطة مسبقة أو خصص لها هدف ادخار قبل الشراء.`
+            });
+          }
+        }
+      }
+
+      // 7. Weak Savings Buffer or Heavy Debt Burden
+      if (r.income > 0 && r.remaining >= 0 && r.saveRate < 15) {
+        const target15 = Math.round(r.income * 0.15);
+        const gap = Math.max(0, target15 - r.remaining);
+        items.push({
+          severity: "warn",
+          badge: "🟡 ضعف بالتوفير",
+          title: `نسبة التوفير منخفضة (${r.saveRate}%) — المتبقي ${fmtIQD(r.remaining)} فقط`,
+          detail: `تحتاج توفير ${fmtIQD(gap)} إضافية للوصول لأدنى حد أمان (15% = ${fmtIQD(target15)}).`,
+          fix: `اقتطع نسبة التوفير فور استلام الراتب قبل البدء بالصرف اليومي.`
+        });
+      }
+      if (r.income > 0 && r.debtsOwe > 0) {
+        const monthlyDebt = state.debts.filter(d => d.direction === "owe" && d.paid < d.total).reduce((s, d) => s + d.monthly, 0);
+        const avgMonthlyInc = r.income / r.monthCount;
+        const debtPct = avgMonthlyInc > 0 ? Math.round((monthlyDebt / avgMonthlyInc) * 100) : 0;
+        if (debtPct >= 35) {
+          items.push({
+            severity: "warn",
+            badge: "🟠 ضغط أقساط",
+            title: `الأقساط الشهرية تستهلك ${debtPct}% من دخلك (${fmtIQD(monthlyDebt)}/شهر)`,
+            detail: `الحد الصحي للأقساط لا يتجاوز 30% من الدخل، والديون المتبقية حالياً ${fmtIQD(r.debtsOwe)}.`,
+            fix: `تجنّب أي التزام أو قسط جديد لحين سداد أحد الأقساط الحالية.`
+          });
+        }
+      }
+
+      // 8. Category Type Mismatches
+      const mismatchCnt = r.txs.filter(t => t.type !== getCategory(t.category).defaultType).length;
+      if (mismatchCnt > 0) {
+        items.push({
+          severity: "info",
+          badge: "ℹ️ تعارض تصنيف",
+          title: `يوجد ${mismatchCnt} عملية تصنيفها (أساسي/كماليات) يختلف عن نوع قسمها`,
+          detail: `قد يسبب ذلك قراءة غير دقيقة لنسبة الكماليات في التقارير.`,
+          fix: `يمكنك مزامنتها بضغطة زر من «🩺 فحص البيانات» في القائمة.`
+        });
+      }
+
+      const criticalCnt = items.filter(i => i.severity === "err").length;
+      const warnCnt = items.filter(i => i.severity === "warn").length;
+
+      if (!items.length) {
+        return {
+          status: "clean",
+          badgeText: "✅ صرفياتك متوازنة",
+          badgeCls: "pill pill-ok",
+          summary: "ممتاز! لم يرصد الفحص أي تجاوز بالميزانية أو تضخّم بالكماليات أو تسرب واضح في هذه الفترة.",
+          totalLeak: 0,
+          items: [{
+            severity: "ok",
+            badge: "✅ ممتاز",
+            title: "لا يوجد خلل ملحوظ في صرفيات هذه الفترة",
+            detail: `إجمالي صرفك ${fmtIQD(r.spent)} (الكماليات ${luxPct}% ضمن الحد ${luxLimit}%) وكل الأقسام المحددة ضمن ميزانيتها.`,
+            fix: "استمر بنفس الانضباط وحوّل جزءاً من الفائض لأهداف التوفير أو الاستثمار المدرّ للدخل."
+          }]
+        };
+      }
+
+      const badgeText = criticalCnt > 0
+        ? `🚨 ${criticalCnt} خلل حرج${warnCnt ? ` • ${warnCnt} تنبيه` : ""}`
+        : warnCnt > 0 ? `⚠️ ${warnCnt} نقاط تحتاج انتباه` : `ℹ️ ${items.length} ملاحظة`;
+      const badgeCls = criticalCnt > 0 ? "pill pill-err" : warnCnt > 0 ? "pill pill-warn" : "pill";
+      const summary = totalLeak > 0
+        ? `تم رصد ${items.length} نقاط خلل/انتباه — إجمالي التجاوز والعجز القابل للمعالجة: ${fmtIQD(totalLeak)}.`
+        : `تم رصد ${items.length} نقاط انتباه تساعدك على تقليص الصرف وزيادة التوفير.`;
+
+      return { status: criticalCnt > 0 ? "err" : "warn", badgeText, badgeCls, summary, totalLeak, items };
+    }
+
+    function renderReportFaultsPanel(r) {
+      const card = document.getElementById("rep-faults-card");
+      const badge = document.getElementById("rep-faults-badge");
+      const sumEl = document.getElementById("rep-faults-summary");
+      const listEl = document.getElementById("rep-faults-list");
+      if (!card || !listEl) return;
+      const diag = buildSpendingFaults(r);
+      card.classList.toggle("fault-clean", diag.status === "clean");
+      if (badge) { badge.className = diag.badgeCls; badge.textContent = diag.badgeText; }
+      if (sumEl) sumEl.textContent = diag.summary;
+      listEl.innerHTML = diag.items.map(it => {
+        const pillCls = it.severity === "err" ? "pill-err" : it.severity === "warn" ? "pill-warn" : it.severity === "ok" ? "pill-ok" : "";
+        return `
+          <div class="fault-item ${it.severity}">
+            <div class="between wrap" style="gap:6px">
+              <strong style="font-size:13px;line-height:1.45">${escapeHtml(it.title)}</strong>
+              <span class="pill ${pillCls}" style="font-size:10.5px;flex-shrink:0">${escapeHtml(it.badge)}</span>
+            </div>
+            <p class="muted" style="font-size:12px;line-height:1.55">${escapeHtml(it.detail)}</p>
+            <div class="fault-fix">💡 <strong>الحل المقترح:</strong> ${escapeHtml(it.fix)}</div>
+          </div>`;
+      }).join("");
+    }
+
     function renderReports() {
       const r = buildReportData(currentReportScope);
       document.getElementById("rep-scope-badge").textContent = r.scopeLabel;
@@ -1899,6 +2257,7 @@
         <div class="card"><span class="muted">صافي الفائض / العجز</span><p class="kpi-val tabular secret-num" style="color:${r.remaining >= 0 ? "var(--success)" : "var(--error)"}">${r.remaining >= 0 ? "+" : "−"}${fmtIQD(Math.abs(r.remaining))}</p></div>
         <div class="card"><span class="muted">نسبة التوفير</span><p class="kpi-val tabular" style="color:${r.saveRate >= 15 ? "var(--success)" : "var(--warning)"}">${r.saveRate}%</p><p class="muted">${r.txs.length} عملية مسجلة</p></div>
       `;
+      renderReportFaultsPanel(r);
       const chartWrap = document.getElementById("rep-chart-preview-wrap");
       if (chartWrap && typeof renderReportChartsCanvas === "function") {
         const includeCharts = !!document.getElementById("rep-include-charts")?.checked;
@@ -2230,7 +2589,7 @@
       const cat = getCategory(smartParsedDraft.catId);
       const savedAmt = smartParsedDraft.amount;
       const today = new Date(), tm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-      const txDate = tm === currentMonth ? today.toISOString().slice(0, 10) : `${currentMonth}-01`;
+      const txDate = tm === currentMonth ? getLocalDateISO(today) : `${currentMonth}-01`;
       ensureMonthWrite(currentMonth).transactions.push({
         id: genId("tx"),
         amount: savedAmt,
@@ -2518,7 +2877,7 @@
       }
 
       // 3. Burn rate forecast (when viewing current month)
-      if (currentReportScope === "month" && r.spent > 0) {
+      if (!r.isAll && r.spent > 0) {
         const [yy, mm] = currentMonth.split("-").map(Number);
         const daysInM = new Date(yy, mm, 0).getDate();
         const now = new Date(), isCurM = now.getFullYear() === yy && (now.getMonth() + 1) === mm;
@@ -2533,7 +2892,7 @@
 
       // 4. Micro-expenses hidden leak (annualized!)
       if (microSum > 0) {
-        const yearlyMicro = microSum * (currentReportScope === "month" ? 12 : Math.max(1, Math.round(12 / Math.max(1, Object.keys(state.months).filter(k => !isMonthEmpty(state.months[k])).length))));
+        const yearlyMicro = Math.round((microSum / Math.max(1, r.monthCount || 1)) * 12);
         insights.push({ level: microSum > r.spent * 0.12 ? "warn" : "info", text: `☕ <strong>تحليل التسرب الخفي (النثريات الصغيرة):</strong> أنفقت <strong>${fmtIQD(microSum)}</strong> عبر ${microTxs.length} عمليات صغيرة (≤ ${fmtShort(microLimit)}) — على مدار سنة كاملة تعادل تقريباً <strong>${fmtIQD(yearlyMicro)}</strong>!` });
       }
 
@@ -2541,7 +2900,7 @@
       if (overBudget.length) {
         insights.push({ level: "err", text: `⚠️ <strong>تجاوز الميزانية في ${overBudget.length} أقسام:</strong> ${overBudget.slice(0, 3).map(x => `${x.cat.icon} ${escapeHtml(x.cat.name)} (+${fmtShort(x.spent - x.budget)})`).join(" • ")}.` });
       }
-      if (currentReportScope === "month") {
+      if (!r.isAll) {
         const prevKey = shiftMonthKey(currentMonth, -1);
         const pm = state.months[prevKey];
         if (pm && pm.transactions && pm.transactions.length) {
@@ -2564,7 +2923,7 @@
       }
       if (overBudget.length) {
         const overTotal = overBudget.reduce((s, x) => s + (x.spent - x.budget), 0);
-        actions.push(`الالتزام بسقف الميزانية في الأقسام المتجاوزة (${overBudget.map(x => x.cat.name).slice(0, 2).join("، ")}) يمنع تسرب <strong>${fmtIQD(overTotal)}</strong>.`);
+        actions.push(`الالتزام بسقف الميزانية في الأقسام المتجاوزة (${overBudget.map(x => escapeHtml(x.cat.name)).slice(0, 2).join("، ")}) يمنع تسرب <strong>${fmtIQD(overTotal)}</strong>.`);
       }
       if (r.remaining > 0) {
         const investPart = Math.round(r.remaining * 0.5);
@@ -2621,7 +2980,10 @@
         return null;
       })();
 
-      if (nq.includes("استثمار") || nq.includes("استثمر") || nq.includes("مشروع")) {
+      if (nq.includes("خلل") || nq.includes("مشكل") || nq.includes("تسرب") || nq.includes("خطا") || nq.includes("غلط")) {
+        const diag = buildSpendingFaults(r);
+        ans = `🔍 <strong>تشخيص الخلل بالصرفيات (${escapeHtml(diag.badgeText)}):</strong><br>` + diag.items.slice(0, 4).map(it => `• <strong>${escapeHtml(it.title)}</strong> — ${escapeHtml(it.fix)}`).join("<br>");
+      } else if (nq.includes("استثمار") || nq.includes("استثمر") || nq.includes("مشروع")) {
         const emTarget = Math.round(r.essential * 3);
         const ready = (r.goalsSaved + Math.max(0, r.remaining)) >= emTarget && r.remaining > 0;
         ans = ready
@@ -2638,7 +3000,8 @@
           ? `⚠️ <strong>الأقسام المتجاوزة لميزانيتها (${ai.overBudget.length}):</strong><br>` + ai.overBudget.map(x => `• ${x.cat.icon} <strong>${escapeHtml(x.cat.name)}</strong>: صرفت ${fmtIQD(x.spent)} مقابل ميزانية ${fmtIQD(x.budget)} (زيادة <strong>+${fmtIQD(x.spent - x.budget)}</strong>).`).join("<br>")
           : `✅ <strong>ممتاز!</strong> لا يوجد أي قسم تجاوز ميزانيته المحددة في هذه الفترة.`;
       } else if (nq.includes("نثري") || nq.includes("صغير")) {
-        ans = `☕ صرفت على النثريات الصغيرة (≤ ${fmtIQD(state.settings.microLimit)}) مبلغ <strong>${fmtIQD(ai.microSum)}</strong> في هذه الفترة، وهو يعادل نحو <strong>${fmtIQD(ai.microSum * 12)}</strong> سنوياً! تقليصها للثلثين يوفّر لك <strong>${fmtIQD(Math.round(ai.microSum * 4))}</strong> بالسنة.`;
+        const monthlyMicro = Math.round(ai.microSum / Math.max(1, r.monthCount || 1));
+        ans = `☕ صرفت على النثريات الصغيرة (≤ ${fmtIQD(state.settings.microLimit)}) مبلغ <strong>${fmtIQD(ai.microSum)}</strong> في هذه الفترة، وهو يعادل نحو <strong>${fmtIQD(monthlyMicro * 12)}</strong> سنوياً! تقليصها للثلثين يوفّر لك <strong>${fmtIQD(Math.round(monthlyMicro * 4))}</strong> بالسنة.`;
       } else if (nq.includes("وين") || nq.includes("اغلب") || nq.includes("اكثر") || nq.includes("راتب")) {
         const top3 = r.catRows.slice(0, 3);
         ans = top3.length
@@ -2659,12 +3022,15 @@
     async function copyReportAiPrompt() {
       const r = buildReportData(currentReportScope);
       const ai = buildAiReportAnalysis(r);
+      const diag = buildSpendingFaults(r);
       const prompt = [
         `أنت مستشار مالي شخصي. حلّل تقريري المالي التالي (العملة: دينار عراقي د.ع) واقترح خطة عملية لزيادة التوفير والاستثمار:`,
         `- الفترة: ${r.scopeLabel}`,
         `- إجمالي الدخل: ${fmtIQD(r.income)} | إجمالي الصرف: ${fmtIQD(r.spent)} | المتبقي: ${fmtIQD(r.remaining)} (${r.saveRate}%)`,
         `- أساسي: ${fmtIQD(r.essential)} | كماليات: ${fmtIQD(r.luxury)} (${ai.luxPct}%) | نثريات صغيرة: ${fmtIQD(ai.microSum)}`,
         `- درجة الصحة المالية: ${ai.score}/100`,
+        `- تشخيص الخلل بالصرفيات (${diag.badgeText}):`,
+        ...diag.items.map(it => `  * ${it.title} — ${it.detail}`),
         `- تفصيل الأقسام:`,
         ...r.catRows.map(x => `  * ${x.cat.name}: مصروف ${fmtIQD(x.spent)} (${x.pct}%) / ميزانية ${fmtIQD(x.budget)}`),
         `- إجمالي التوفير بالأهداف: ${fmtIQD(r.goalsSaved)} | الديون المتبقية عليّ: ${fmtIQD(r.debtsOwe)}`
@@ -2685,6 +3051,7 @@
       const includeCharts = !!document.getElementById("rep-include-charts")?.checked;
       const chartStyle = document.getElementById("rep-chart-style")?.value || "both";
       const ai = includeAi ? buildAiReportAnalysis(r) : null;
+      const diag = buildSpendingFaults(r);
 
       let chartSectionHtml = "";
       if (includeCharts && typeof renderReportChartsCanvas === "function") {
@@ -2699,6 +3066,14 @@
           `;
         } catch (e) {}
       }
+
+      const faultsSectionHtml = `
+        <h2>🔍 تشخيص الخلل ونقاط التسرب بالصرفيات (${escapeHtml(diag.badgeText)})</h2>
+        <div style="border:1px solid ${diag.status === "clean" ? "#059669" : "#dc2626"};background:${diag.status === "clean" ? "#f0fdf4" : "#fef2f2"};padding:10px;border-radius:8px;margin-bottom:10px">
+          <p style="margin:0 0 6px;font-weight:bold;color:${diag.status === "clean" ? "#047857" : "#b91c1c"}">${escapeHtml(diag.summary)}</p>
+          <ul style="margin:0 18px 0 0;padding:0;font-size:11.5px;line-height:1.65">${diag.items.map(it => `<li style="margin-bottom:4px"><strong>${escapeHtml(it.badge)} — ${escapeHtml(it.title)}</strong><br/>${escapeHtml(it.detail)}<br/><span style="color:#0f766e">💡 الحل: ${escapeHtml(it.fix)}</span></li>`).join("")}</ul>
+        </div>
+      `;
 
       const catRowsHtml = r.catRows.map(x => {
         const barCell = (forExcel && includeCharts) ? (() => {
@@ -2736,6 +3111,7 @@
           <div class="p-kpi"><div style="font-size:11px;color:#64748b">الفائض / المتبقي</div><div style="font-size:15px;font-weight:800;color:${r.remaining >= 0 ? "#059669" : "#dc2626"}">${fmtIQD(r.remaining)}</div></div>
           <div class="p-kpi"><div style="font-size:11px;color:#64748b">نسبة التوفير</div><div style="font-size:15px;font-weight:800">${r.saveRate}%</div></div>
         </div>
+        ${faultsSectionHtml}
         ${chartSectionHtml}
         ${aiSectionHtml}
         <h2>1. ملخص الأساسيات والكماليات والالتزامات</h2>
@@ -3467,6 +3843,36 @@
         y += chartH + 22;
       }
 
+      // Spending Faults & Leaks Diagnosis Box
+      const diagPdf = buildSpendingFaults(r);
+      if (diagPdf && diagPdf.items && diagPdf.items.length) {
+        ctx.font = `17px ${FONT}`;
+        const fLines = [];
+        const isCleanPdf = diagPdf.status === "clean";
+        wrapCanvasTextRtl(ctx, stripHtmlToPlain(diagPdf.summary), INNER_W - 44).forEach(l => fLines.push({ txt: l, bold: true, col: isCleanPdf ? "#047857" : "#b91c1c" }));
+        diagPdf.items.slice(0, 6).forEach(it => {
+          wrapCanvasTextRtl(ctx, "• " + stripHtmlToPlain(it.title), INNER_W - 44).forEach(l => fLines.push({ txt: l, bold: true, col: "#0f172a" }));
+          wrapCanvasTextRtl(ctx, "  " + stripHtmlToPlain(it.detail) + " | الحل: " + stripHtmlToPlain(it.fix), INNER_W - 44).forEach(l => fLines.push({ txt: l, bold: false, col: "#334155" }));
+        });
+        const fBoxH = 24 + fLines.length * 26 + 14;
+        if (y + 44 + fBoxH > H - 90) { ({ ctx } = newPage()); y = 60; }
+        y = drawSectionTitle(ctx, `تشخيص الخلل ونقاط التسرب بالصرفيات (${stripHtmlToPlain(diagPdf.badgeText)})`, y);
+        ctx.fillStyle = isCleanPdf ? "#f0fdf4" : "#fef2f2";
+        ctx.fillRect(M, y, INNER_W, fBoxH);
+        ctx.strokeStyle = isCleanPdf ? "#059669" : "#dc2626";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(M, y, INNER_W, fBoxH);
+        let fy = y + 26;
+        for (const l of fLines) {
+          ctx.fillStyle = l.col;
+          ctx.font = `${l.bold ? "bold " : ""}16px ${FONT}`;
+          ctx.textAlign = "right";
+          ctx.fillText(l.txt, W - M - 20, fy);
+          fy += 26;
+        }
+        y += fBoxH + 20;
+      }
+
       // AI Analysis Box
       if (ai && ai.insights) {
         y = drawSectionTitle(ctx, `تحليل الذكاء الصناعي وخطة التوفير (${ai.score}/100 - ${stripHtmlToPlain(ai.grade.label)})`, y);
@@ -3596,23 +4002,24 @@
       if (fmt === "excel") {
         const xlsHtml = `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl}table{border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #94a3b8;padding:6px 10px;text-align:right}th{background:#0f766e;color:#ffffff;font-weight:bold}</style></head><body>${buildPrintableReportHtml(r, { forExcel: true })}</body></html>`;
         const blob = new Blob([xlsHtml], { type: "application/vnd.ms-excel;charset=utf-8" });
-        return { blob, filename: `${base}.xls`, mime: "application/vnd.ms-excel", label: "Excel", report: r };
+        return { blob, rawText: xlsHtml, filename: `${base}.xls`, mime: "application/vnd.ms-excel", label: "Excel", report: r };
       }
       if (fmt === "word") {
         const docHtml = `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl;color:#0f172a}h1{color:#0f766e;font-size:18pt}h2{color:#0f766e;font-size:13pt;border-bottom:1px solid #0f766e;padding-bottom:4px;margin-top:16px}table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:10.5pt}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right}th{background:#f1f5f9;font-weight:bold}.p-kpi-grid{width:100%;margin:10px 0}.p-kpi{border:1px solid #cbd5e1;padding:8px;margin-bottom:6px;background:#f8fafc}</style></head><body>${buildPrintableReportHtml(r)}</body></html>`;
         const blob = new Blob([docHtml], { type: "application/msword;charset=utf-8" });
-        return { blob, filename: `${base}.doc`, mime: "application/msword", label: "Word", report: r };
+        return { blob, rawText: docHtml, filename: `${base}.doc`, mime: "application/msword", label: "Word", report: r };
       }
       if (fmt === "html") {
         const standaloneHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(r.title)}</title><style>body{font-family:system-ui,Tahoma,Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:20px;margin:0;direction:rtl}.sheet{max-width:900px;margin:0 auto;background:#fff;padding:24px;border:1px solid #cbd5e1;border-radius:12px}table{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:12px}th,td{border:1px solid #cbd5e1;padding:7px 9px;text-align:right}th{background:#f1f5f9;font-weight:700}.p-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}.p-kpi{border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc}h1{font-size:20px;color:#0f766e;margin:0}h2{font-size:15px;margin:16px 0 8px;border-bottom:2px solid #0f766e;padding-bottom:4px}@media print{body{background:#fff;padding:0}.sheet{border:none;padding:0}}</style></head><body><div class="sheet">${buildPrintableReportHtml(r)}</div></body></html>`;
         const blob = new Blob([standaloneHtml], { type: "text/html;charset=utf-8" });
-        return { blob, filename: `${base}.html`, mime: "text/html", label: "HTML", report: r };
+        return { blob, rawText: standaloneHtml, filename: `${base}.html`, mime: "text/html", label: "HTML", report: r };
       }
       const header = ["التاريخ", "القسم", "النوع", "المبلغ (د.ع)", "الملاحظة"];
       const lines = [header, ...r.txs.map(t => { const c = getCategory(t.category); return [t.date, c.name, t.type === "essential" ? "أساسي" : "كماليات", t.amount, (t.note || "").replace(/"/g, '""')]; })]
         .map(row => row.map(v => `"${String(v)}"`).join(",")).join("\n");
-      const blob = new Blob(["\uFEFF" + lines], { type: "text/csv;charset=utf-8" });
-      return { blob, filename: `${base}.csv`, mime: "text/csv", label: "CSV", report: r };
+      const csvText = "\uFEFF" + lines;
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
+      return { blob, rawText: csvText, filename: `${base}.csv`, mime: "text/csv", label: "CSV", report: r };
     }
 
     async function saveReportFileNow() {
@@ -3622,7 +4029,7 @@
       try {
         const fmt = document.getElementById("rep-save-format")?.value || "pdf";
         const art = await buildReportFileArtifact(fmt);
-        await saveBlobToDevice(art.blob, art.filename);
+        await saveBlobToDevice(art.blob, art.filename, art.rawText);
         showToast(`تم حفظ الملف (${art.filename}) في جهازك بنجاح 💾`);
       } catch (e) {
         showToast("تعذّر حفظ الملف — جرّب صيغة أخرى أو زر الطباعة");
@@ -3845,9 +4252,17 @@
 
       document.getElementById("budgets-grid").innerHTML = state.categories.map(c => {
         const spent = catTotals[c.id] || 0, budget = getCategoryBudget(c.id, currentMonth);
-        const pct = budget > 0 ? Math.round((spent / budget) * 100) : (spent > 0 ? 100 : 0), rem = budget - spent;
-        const barColor = pct > 100 ? "var(--error)" : pct >= 85 ? "var(--warning)" : c.color;
-        return `<div class="card col"><div class="between"><div class="row min-w-0"><span class="icon-box" style="background:${c.color}22">${c.icon}</span><div class="min-w-0"><div class="row" style="gap:6px"><h3 class="truncate">${escapeHtml(c.name)}</h3><span class="pill">${c.defaultType === "essential" ? "أساسي" : "كماليات"}</span></div><p class="muted">${isBudgetOverridden(c.id, currentMonth) ? "ميزانية مخصصة لهذا الشهر" : "الميزانية الافتراضية"}</p></div></div><button onclick="openCatModal('${c.id}')" class="btn btn-outline">تعديل</button></div><div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, pct)}%;background:${barColor}"></div></div><div class="between tabular secret-num" style="font-size:12px"><span>المصروف: <strong>${fmtIQD(spent)}</strong> / ${fmtIQD(budget)}</span><strong style="color:${rem < 0 ? "var(--error)" : "var(--muted)"}">${rem < 0 ? `تجاوز ${fmtIQD(Math.abs(rem))}` : `باقي ${fmtIQD(rem)} (${pct}%)`}</strong></div></div>`;
+        const hasBudget = budget > 0;
+        const pct = hasBudget ? Math.round((spent / budget) * 100) : 0;
+        const rem = budget - spent;
+        const isOver = hasBudget && spent > budget;
+        const barColor = isOver ? "var(--error)" : (hasBudget && pct >= 85) ? "var(--warning)" : c.color;
+        const statusTxt = !hasBudget
+          ? `<strong style="color:var(--muted)">بدون سقف محدد</strong>`
+          : isOver
+          ? `<strong style="color:var(--error)">تجاوز ${fmtIQD(Math.abs(rem))}</strong>`
+          : `<strong style="color:var(--muted)">باقي ${fmtIQD(rem)} (${pct}%)</strong>`;
+        return `<div class="card col"><div class="between"><div class="row min-w-0"><span class="icon-box" style="background:${c.color}22">${c.icon}</span><div class="min-w-0"><div class="row" style="gap:6px"><h3 class="truncate">${escapeHtml(c.name)}</h3><span class="pill">${c.defaultType === "essential" ? "أساسي" : "كماليات"}</span></div><p class="muted">${isBudgetOverridden(c.id, currentMonth) ? "ميزانية مخصصة لهذا الشهر" : "الميزانية الافتراضية"}</p></div></div><button onclick="openCatModal('${c.id}')" class="btn btn-outline">تعديل</button></div><div class="progress-track"><div class="progress-fill" style="width:${hasBudget ? Math.min(100, pct) : (spent > 0 ? 100 : 0)}%;background:${barColor}"></div></div><div class="between tabular secret-num" style="font-size:12px"><span>المصروف: <strong>${fmtIQD(spent)}</strong>${hasBudget ? ` / ${fmtIQD(budget)}` : ""}</span>${statusTxt}</div></div>`;
       }).join("");
     }
 
@@ -3857,8 +4272,8 @@
     function renderCompare() {
       const inpA = document.getElementById("cmp-month-a");
       const inpB = document.getElementById("cmp-month-b");
-      if (!inpA.value) inpA.value = currentMonth;
-      if (!inpB.value) inpB.value = shiftMonthKey(inpA.value, -1);
+      if (!/^\d{4}-\d{2}$/.test(inpA.value || "")) inpA.value = currentMonth;
+      if (!/^\d{4}-\d{2}$/.test(inpB.value || "")) inpB.value = shiftMonthKey(inpA.value, -1);
       const mkA = inpA.value, mkB = inpB.value;
       const mA = getMonthRead(mkA), mB = getMonthRead(mkB);
 
@@ -4068,7 +4483,7 @@
       const amt = Math.round(parseFlexNumber(document.getElementById("gm-amount").value));
       if (!amt || amt <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("gm-amount").focus(); return; }
       g.saved = type === "deposit" ? g.saved + amt : Math.max(0, g.saved - amt);
-      g.history.push({ date: new Date().toISOString().slice(0, 10), amount: amt, type, note: document.getElementById("gm-note").value.trim() });
+      g.history.push({ date: getLocalDateISO(), amount: amt, type, note: document.getElementById("gm-note").value.trim() });
       saveState(); closeDialog("goal-move-modal"); renderAll();
       showToast(type === "deposit" ? `تم إيداع ${fmtIQD(amt)} في الهدف` : `تم سحب ${fmtIQD(amt)}`);
     }
@@ -4178,7 +4593,7 @@
       document.getElementById("dp-debt-id").value = debtId;
       document.getElementById("dp-title").textContent = `تسجيل دفعة: ${d.name}`;
       document.getElementById("dp-amount").value = d.monthly ? Math.min(d.monthly, rem) : rem;
-      document.getElementById("dp-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("dp-date").value = getLocalDateISO();
       document.getElementById("dp-log-tx-wrap").classList.toggle("hidden", d.direction !== "owe");
       document.getElementById("dp-log-tx").checked = d.direction === "owe";
       openDialog("debt-pay-modal");
@@ -4420,7 +4835,7 @@
         document.getElementById("sp-note").value = d.note;
       } else {
         document.getElementById("sp-amount").value = "";
-        document.getElementById("sp-date").value = new Date().toISOString().slice(0, 10);
+        document.getElementById("sp-date").value = getLocalDateISO();
         document.getElementById("sp-note").value = "";
       }
       openDialog("spouse-tx-modal");
@@ -4486,7 +4901,7 @@
     async function downloadSpouseProposalFile() {
       if (!state.spouseDrafts.length) return;
       const blob = new Blob([JSON.stringify(buildSpouseProposalObj(), null, 2)], { type: "application/json;charset=utf-8" });
-      await saveBlobToDevice(blob, `sarfiyati-proposal-${new Date().toISOString().slice(0, 10)}.json`);
+      await saveBlobToDevice(blob, `sarfiyati-proposal-${getLocalDateISO()}.json`);
       showToast("تم حفظ ملف المقترحات");
     }
 
@@ -4547,7 +4962,7 @@
       saveState(); renderAll(); showToast("تم حفظ الإعدادات ✅");
     }
     async function exportJSON() {
-      const filename = `sarfiyati-v4-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const filename = `sarfiyati-v4-backup-${getLocalDateISO()}.json`;
       const jsonText = JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2);
       const blob = new Blob([jsonText], { type: "application/json" });
       await saveBlobToDevice(blob, filename, jsonText);
@@ -4773,7 +5188,7 @@
       } else {
         document.getElementById("tx-modal-title").textContent = "إضافة صرف جديد";
         const today = new Date(), tm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-        document.getElementById("tx-date").value = tm === currentMonth ? today.toISOString().slice(0, 10) : `${currentMonth}-01`;
+        document.getElementById("tx-date").value = tm === currentMonth ? getLocalDateISO(today) : `${currentMonth}-01`;
         onTxCategoryChange();
       }
       updateTxTypeHint(); openDialog("tx-modal");
@@ -5112,7 +5527,7 @@
       if (password.length < 4) { err.textContent = "كلمة المرور يجب أن تكون 4 أحرف على الأقل"; err.classList.remove("hidden"); return; }
       try {
         const env = await encryptBackupPayload({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, password);
-        const filename = `sarfiyati-encrypted-${new Date().toISOString().slice(0, 10)}.json`;
+        const filename = `sarfiyati-encrypted-${getLocalDateISO()}.json`;
         const blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json;charset=utf-8" });
         await shareBlobOrFallback(blob, filename, "نسخة احتياطية مشفّرة — صرفياتي", "نسخة مشفّرة AES-256 لبيانات تطبيق صرفياتي");
         recordExternalBackup("مشفّرة");
@@ -5131,7 +5546,7 @@
       if (mode === "export") {
         try {
           const env = await encryptBackupPayload({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, password);
-          const filename = `sarfiyati-encrypted-${new Date().toISOString().slice(0, 10)}.json`;
+          const filename = `sarfiyati-encrypted-${getLocalDateISO()}.json`;
           const jsonText = JSON.stringify(env, null, 2);
           const blob = new Blob([jsonText], { type: "application/json" });
           await saveBlobToDevice(blob, filename, jsonText);
