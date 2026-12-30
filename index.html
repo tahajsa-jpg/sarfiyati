@@ -198,35 +198,40 @@
       width: 100%;
       max-width: 1060px;
       margin: 0 auto;
-      display: flex;
-      align-items: stretch;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
       gap: 2px;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
     }
-    .bottom-nav-inner::-webkit-scrollbar { display: none; }
     .bottom-nav .tab-btn {
-      flex: 1 0 auto;
-      min-width: 50px;
+      min-width: 0;
+      width: 100%;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 2px;
-      padding: 6px 4px 5px;
-      border-radius: 12px;
+      padding: 5px 1px 4px;
+      border-radius: 10px;
       background: transparent;
       border: 1px solid transparent;
       color: var(--muted);
-      font-size: 10.5px;
+      font-size: 9.5px;
       font-weight: 700;
       position: relative;
       transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
-    .bottom-nav .tab-btn .nav-ico { font-size: 19px; line-height: 1.15; }
-    .bottom-nav .tab-btn .nav-lbl { white-space: nowrap; line-height: 1.15; }
+    .bottom-nav .tab-btn .nav-ico { font-size: 17px; line-height: 1.15; }
+    .bottom-nav .tab-btn .nav-lbl { white-space: nowrap; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    @media (min-width: 480px) {
+      .bottom-nav .tab-btn { padding: 6px 4px 5px; font-size: 10.5px; border-radius: 12px; }
+      .bottom-nav .tab-btn .nav-ico { font-size: 19px; }
+    }
+    @media (max-width: 640px) {
+      header.card { padding: 10px 12px; gap: 8px; }
+      header.card .btn { padding: 6px 9px; font-size: 11.5px; }
+      #header-subtitle { display: none; }
+      #month-label { min-width: 96px; font-size: 12px; padding: 0 5px; }
+    }
     .bottom-nav .tab-btn.active {
       background: var(--primary-soft);
       color: var(--primary);
@@ -469,7 +474,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.4</span>
+            <span class="pill">v4.5</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -808,9 +813,15 @@
     <!-- TAB 2: TRANSACTIONS -->
     <section id="tab-transactions" class="col hidden">
       <div class="card col">
+        <div class="between wrap" style="gap:8px">
+          <div class="row" style="gap:8px">
+            <h2>🧾 سجل العمليات</h2>
+            <span id="tab-tx-count" class="pill tabular"></span>
+          </div>
+          <button onclick="openTxModal()" class="btn btn-primary">+ عملية جديدة</button>
+        </div>
         <div class="row wrap">
           <input id="tx-search" type="search" oninput="renderTransactions()" placeholder="ابحث بالملاحظة، القسم، أو المبلغ..." style="flex:1;min-width:200px" />
-          <button onclick="openTxModal()" class="btn btn-primary">+ عملية جديدة</button>
         </div>
         <div class="grid-3">
           <select id="tx-filter-cat" onchange="renderTransactions()"><option value="all">كل الأقسام</option></select>
@@ -1101,10 +1112,10 @@
 
         <div id="vault-apk-box" class="subcard between wrap" style="gap:10px;border-inline-start:4px solid var(--primary)">
           <div class="min-w-0">
-            <p style="font-weight:800;font-size:12.5px">📱 تطبيق أندرويد مستقل 100% عن كروم (APK v4.4)</p>
-            <p class="muted">ينزل كتطبيق منفصل بذاكرة خاصة داخل النظام — حتى لو مسحت كروم بالكامل، بياناتك تبقى محفوظة وما تنمسح أبداً.</p>
+            <p style="font-weight:800;font-size:12.5px">📱 تطبيق أندرويد مستقل 100% عن كروم (APK v4.5)</p>
+            <p class="muted">بذاكرة خاصة منفصلة عن كروم + يدعم التحديث المباشر داخل التطبيق بضغطة زر بدون إعادة تنزيل APK.</p>
           </div>
-          <a id="btn-download-apk" href="https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.4.apk" download="sarfiyati-v4.4.apk" class="btn btn-primary" style="text-decoration:none;flex-shrink:0">⬇️ تحميل تطبيق الأندرويد (APK)</a>
+          <a id="btn-download-apk" href="https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.5.apk" download="sarfiyati-v4.5.apk" class="btn btn-primary" style="text-decoration:none;flex-shrink:0">⬇️ تحميل تطبيق الأندرويد (APK)</a>
         </div>
       </div>
 
@@ -1520,7 +1531,6 @@
       <button data-tab="transactions" onclick="switchTab('transactions')" class="tab-btn">
         <span class="nav-ico">🧾</span>
         <span class="nav-lbl">العمليات</span>
-        <span id="tab-tx-count" class="nav-badge tabular hidden"></span>
       </button>
       <button data-tab="budgets" onclick="switchTab('budgets')" class="tab-btn">
         <span class="nav-ico">🎯</span>
@@ -2081,7 +2091,11 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.4</strong>
+          <strong id="net-modal-version" class="tabular">v4.5</strong>
+        </div>
+        <div id="net-ota-note" class="between hidden">
+          <span class="muted">نظام التحديث</span>
+          <span class="pill pill-ok" style="font-size:10.5px">⚡ تحديث مباشر داخل التطبيق</span>
         </div>
         <div class="between">
           <span class="muted">آخر فحص للتحديثات</span>

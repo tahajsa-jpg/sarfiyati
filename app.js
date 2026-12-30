@@ -187,13 +187,25 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.4";
+    const APP_VERSION = "4.5";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
     let waitingSwWorker = null;
     let remoteUpdateInfo = null;
     let swReloading = false;
+
+    function isNewerVersion(remoteVer, localVer) {
+      const a = String(remoteVer || "0").replace(/[^0-9.]/g, "").split(".").map(Number);
+      const b = String(localVer || "0").replace(/[^0-9.]/g, "").split(".").map(Number);
+      const len = Math.max(a.length, b.length);
+      for (let i = 0; i < len; i++) {
+        const va = a[i] || 0, vb = b[i] || 0;
+        if (va > vb) return true;
+        if (va < vb) return false;
+      }
+      return false;
+    }
 
     function updateConnectivityUI() {
       const isOnline = navigator.onLine;
@@ -202,8 +214,10 @@
       const modalStatus = document.getElementById("net-modal-status");
       const toggle = document.getElementById("net-online-toggle");
       const verEl = document.getElementById("net-modal-version");
+      const otaNote = document.getElementById("net-ota-note");
       if (verEl) verEl.textContent = "v" + APP_VERSION;
       if (toggle) toggle.checked = onlineModeEnabled;
+      if (otaNote) otaNote.classList.toggle("hidden", !(window.SarfiyatiNative && typeof window.SarfiyatiNative.hasOtaUpdater === "function" && window.SarfiyatiNative.hasOtaUpdater()));
 
       if (!onlineModeEnabled) {
         if (pill) { pill.textContent = "🔒 وضع محلي فقط"; pill.className = "pill net-pill"; }
@@ -226,7 +240,7 @@
       const desc = document.getElementById("update-banner-desc");
       const modalBtn = document.getElementById("btn-apply-update-modal");
       if (title) title.textContent = info && info.version ? `✨ يتوفر تحديث جديد (v${info.version}) لتطبيق صرفياتي!` : "✨ يتوفر تحديث جديد لتطبيق صرفياتي!";
-      if (desc) desc.textContent = (info && info.notes ? info.notes + " — " : "") + "اضغط «تحديث الآن» ولن تفقد أي بيانات.";
+      if (desc) desc.textContent = (info && info.notes ? info.notes + " — " : "") + "اضغط «تحديث الآن» وسيتحدّث التطبيق مباشرة بدون إعادة تنزيل وبلا فقدان أي بيانات.";
       if (banner) banner.classList.remove("hidden");
       if (modalBtn) modalBtn.classList.remove("hidden");
     }
@@ -279,7 +293,7 @@
         if (lc) lc.textContent = "اليوم " + nowStr;
         if (resp.ok) {
           const data = await resp.json();
-          if (data && data.version && String(data.version) !== APP_VERSION) {
+          if (data && data.version && isNewerVersion(data.version, APP_VERSION)) {
             remoteUpdateInfo = data;
             showUpdateAvailableUI(data);
             if (manual) showToast(`يتوفر إصدار أحدث v${data.version} — اضغط «تطبيق التحديث» ⚡`);
@@ -316,8 +330,21 @@
       } catch (e) {}
     }
 
+    window.__onOtaUpdateResult = function(ok, newVer, errMsg) {
+      if (ok) {
+        showToast(`✅ تم التحديث المباشر إلى v${newVer} بنجاح! جاري التشغيل... ⚡`);
+      } else {
+        showToast("تعذّر التحديث المباشر — تأكد من الإنترنت وحاول مرة أخرى");
+      }
+    };
+
     async function applyPendingUpdate() {
       if (isNativeAndroidApp()) {
+        if (window.SarfiyatiNative && typeof window.SarfiyatiNative.applyOtaUpdate === "function") {
+          showToast("⚡ جاري التحديث المباشر داخل التطبيق بدون إعادة تنزيل (ثانية واحدة)...");
+          window.SarfiyatiNative.applyOtaUpdate();
+          return;
+        }
         showToast("جاري فتح تحميل التحديث الجديد للتطبيق... 📲");
         if (window.SarfiyatiNative && typeof window.SarfiyatiNative.openExternalUrl === "function") {
           window.SarfiyatiNative.openExternalUrl(APK_DOWNLOAD_URL);
@@ -726,20 +753,26 @@
       })) : [];
       data.pendingApprovals = Array.isArray(data.pendingApprovals) ? data.pendingApprovals : [];
       data.spouseDrafts = Array.isArray(data.spouseDrafts) ? data.spouseDrafts : [];
+      const safeNum = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, n) : fb; };
       data.months = (data.months && typeof data.months === "object") ? data.months : {};
       for (const mk of Object.keys(data.months)) {
+        if (!/^\d{4}-\d{2}$/.test(mk)) { delete data.months[mk]; continue; }
         const m = data.months[mk] || {};
         data.months[mk] = {
-          salary: Math.max(0, Number(m.salary) || 0), incentive: Math.max(0, Number(m.incentive) || 0), extra: Math.max(0, Number(m.extra) || 0),
+          salary: safeNum(m.salary), incentive: safeNum(m.incentive), extra: safeNum(m.extra),
           budgets: (m.budgets && typeof m.budgets === "object") ? m.budgets : undefined,
-          transactions: Array.isArray(m.transactions) ? m.transactions.map(t => ({
-            id: String(t.id || genId("tx")), amount: Math.max(0, Number(t.amount) || 0),
-            category: String(t.category || (data.categories[0]?.id || "misc")),
-            type: t.type === "luxury" ? "luxury" : "essential", date: String(t.date || mk + "-01"),
-            note: String(t.note || ""), createdAt: Number(t.createdAt) || Date.now(),
-            ...(t.updatedAt ? { updatedAt: Number(t.updatedAt) } : {}),
-            ...(t.approvedFrom ? { approvedFrom: String(t.approvedFrom) } : {})
-          })) : []
+          transactions: Array.isArray(m.transactions) ? m.transactions.map(t => {
+            const rawDate = String(t.date || "").trim();
+            const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : (mk + "-01");
+            return {
+              id: String(t.id || genId("tx")), amount: safeNum(t.amount),
+              category: String(t.category || (data.categories[0]?.id || "misc")),
+              type: t.type === "luxury" ? "luxury" : "essential", date: safeDate,
+              note: String(t.note || ""), createdAt: safeNum(t.createdAt, Date.now()) || Date.now(),
+              ...(t.updatedAt ? { updatedAt: safeNum(t.updatedAt, Date.now()) } : {}),
+              ...(t.approvedFrom ? { approvedFrom: String(t.approvedFrom) } : {})
+            };
+          }) : []
         };
       }
       return data;
@@ -776,7 +809,7 @@
     // =========================================================================
     // SAFE VAULT ENGINE (Persistent Storage + IndexedDB Mirror + Native APK Vault + External File Sync)
     // =========================================================================
-    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.4.apk";
+    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.5.apk";
     const VAULT_META_KEY = "sarfiyati_v4_vault_meta";
     const VAULT_DB_NAME = "sarfiyati_vault_db";
     const VAULT_STORE = "snapshots";
@@ -1299,8 +1332,10 @@
       document.getElementById("month-label").textContent = formatMonthLabel(currentMonth);
       const m = getMonthRead(currentMonth);
       const txBadge = document.getElementById("tab-tx-count");
-      txBadge.textContent = String(m.transactions.length);
-      txBadge.classList.toggle("hidden", m.transactions.length === 0);
+      if (txBadge) {
+        txBadge.textContent = m.transactions.length ? `${m.transactions.length} عملية` : "لا توجد عمليات";
+        txBadge.classList.remove("hidden");
+      }
 
       const pending = countPendingItems();
       const pBadge = document.getElementById("tab-pending-badge");

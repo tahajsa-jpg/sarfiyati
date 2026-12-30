@@ -50,6 +50,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,6 +63,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String APP_HOST = "sarfiyati.local";
     private static final String APP_START_URL = "https://" + APP_HOST + "/index.html";
+    private static final String OTA_BASE_URL = "https://tahajsa-jpg.github.io/sarfiyati/";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_AUDIO_PERM = 1002;
     private static final int REQ_VOICE_RECOG = 1003;
@@ -75,8 +78,11 @@ public class MainActivity extends Activity {
     private String pendingVoiceTarget = "smart";
     private volatile boolean pageReady = false;
     private volatile String pendingIncomingImport = null;
+    private volatile boolean useOtaOverlay = false;
+    private volatile boolean otaUpdating = false;
 
     private final Object vaultLock = new Object();
+    private final Object otaLock = new Object();
     private volatile String latestVaultCache = null;
     private final ExecutorService vaultExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService ioExecutor = Executors.newFixedThreadPool(2);
@@ -84,6 +90,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        evaluateOtaOverlay();
 
         rootLayout = new FrameLayout(this);
         rootLayout.setLayoutParams(new FrameLayout.LayoutParams(
@@ -122,6 +130,79 @@ public class MainActivity extends Activity {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(APP_START_URL);
+        }
+    }
+
+    private void evaluateOtaOverlay() {
+        synchronized (otaLock) {
+            try {
+                File otaDir = new File(getFilesDir(), "ota_www");
+                File otaVerFile = new File(otaDir, "version.json");
+                File otaHtml = new File(otaDir, "index.html");
+                File otaJs = new File(otaDir, "app.js");
+                if (!otaVerFile.exists() || !otaHtml.exists() || !otaJs.exists()
+                        || otaHtml.length() < 15000 || otaJs.length() < 15000) {
+                    useOtaOverlay = false;
+                    return;
+                }
+                String bundledRaw = readStreamToUtf8(getAssets().open("www/version.json"));
+                String otaRaw = readStreamToUtf8(new FileInputStream(otaVerFile));
+                String bundledVer = new JSONObject(bundledRaw).optString("version", "0.0");
+                String otaVer = new JSONObject(otaRaw).optString("version", "0.0");
+                if (compareVersionStrings(otaVer, bundledVer) >= 0) {
+                    useOtaOverlay = true;
+                } else {
+                    useOtaOverlay = false;
+                    deleteDirRecursive(otaDir);
+                }
+            } catch (Exception e) {
+                useOtaOverlay = false;
+            }
+        }
+    }
+
+    private int compareVersionStrings(String a, String b) {
+        String[] pa = (a == null ? "0" : a).replaceAll("[^0-9.]", "").split("\\.");
+        String[] pb = (b == null ? "0" : b).replaceAll("[^0-9.]", "").split("\\.");
+        int len = Math.max(pa.length, pb.length);
+        for (int i = 0; i < len; i++) {
+            int va = (i < pa.length && !pa[i].isEmpty()) ? Integer.parseInt(pa[i]) : 0;
+            int vb = (i < pb.length && !pb[i].isEmpty()) ? Integer.parseInt(pb[i]) : 0;
+            if (va != vb) return Integer.compare(va, vb);
+        }
+        return 0;
+    }
+
+    private void deleteDirRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) deleteDirRecursive(c);
+            }
+        }
+        f.delete();
+    }
+
+    private byte[] httpGetBytes(String urlStr) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setConnectTimeout(12000);
+        conn.setReadTimeout(20000);
+        conn.setRequestProperty("Cache-Control", "no-cache");
+        conn.setRequestProperty("Pragma", "no-cache");
+        conn.setUseCaches(false);
+        int code = conn.getResponseCode();
+        if (code != 200) {
+            conn.disconnect();
+            throw new Exception("HTTP " + code);
+        }
+        try (InputStream is = conn.getInputStream(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        } finally {
+            conn.disconnect();
         }
     }
 
@@ -248,7 +329,6 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // Use ACTION_GET_CONTENT directly without broken EXTRA_INITIAL_URI so Samsung/Xiaomi/Android file pickers show all Downloads immediately
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType(wantImageOnly ? "image/*" : "*/*");
@@ -306,7 +386,23 @@ public class MainActivity extends Activity {
         if (path.startsWith("/")) path = path.substring(1);
         if (path.contains("..")) return null;
         try {
-            InputStream stream = getAssets().open("www/" + path);
+            InputStream stream = null;
+            if (useOtaOverlay) {
+                synchronized (otaLock) {
+                    File otaDir = new File(getFilesDir(), "ota_www");
+                    File otaFile = new File(otaDir, path);
+                    if (otaFile.exists() && otaFile.isFile()) {
+                        String dirCanon = otaDir.getCanonicalPath();
+                        String fileCanon = otaFile.getCanonicalPath();
+                        if (fileCanon.startsWith(dirCanon + File.separator)) {
+                            stream = new FileInputStream(otaFile);
+                        }
+                    }
+                }
+            }
+            if (stream == null) {
+                stream = getAssets().open("www/" + path);
+            }
             String mime = guessMimeType(path);
             String encoding = isTextMime(mime) ? "UTF-8" : null;
             Map<String, String> headers = new HashMap<>();
@@ -509,6 +605,91 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean hasOtaUpdater() {
+            return true;
+        }
+
+        // Instant 1-tap Over-The-Air self-update inside the Android app (ZERO APK reinstall needed!)
+        @JavascriptInterface
+        public boolean applyOtaUpdate() {
+            if (otaUpdating) return true;
+            otaUpdating = true;
+            ioExecutor.execute(() -> {
+                File staging = new File(getFilesDir(), "ota_staging");
+                try {
+                    deleteDirRecursive(staging);
+                    if (!staging.mkdirs()) throw new Exception("mkdir failed");
+                    long ts = System.currentTimeMillis();
+
+                    byte[] verBytes = httpGetBytes(OTA_BASE_URL + "version.json?t=" + ts);
+                    JSONObject verObj = new JSONObject(new String(verBytes, StandardCharsets.UTF_8));
+                    String newVer = verObj.optString("version", "").trim();
+                    if (newVer.isEmpty()) throw new Exception("Invalid version.json");
+
+                    byte[] htmlBytes = httpGetBytes(OTA_BASE_URL + "index.html?t=" + ts);
+                    String htmlStr = new String(htmlBytes, StandardCharsets.UTF_8);
+                    if (htmlBytes.length < 20000 || !htmlStr.contains("<html") || !htmlStr.contains("</html>")) {
+                        throw new Exception("Incomplete index.html");
+                    }
+
+                    byte[] jsBytes = httpGetBytes(OTA_BASE_URL + "app.js?t=" + ts);
+                    String jsStr = new String(jsBytes, StandardCharsets.UTF_8);
+                    if (jsBytes.length < 20000 || !jsStr.contains("APP_VERSION")) {
+                        throw new Exception("Incomplete app.js");
+                    }
+
+                    try (FileOutputStream f1 = new FileOutputStream(new File(staging, "version.json"))) { f1.write(verBytes); }
+                    try (FileOutputStream f2 = new FileOutputStream(new File(staging, "index.html"))) { f2.write(htmlBytes); }
+                    try (FileOutputStream f3 = new FileOutputStream(new File(staging, "app.js"))) { f3.write(jsBytes); }
+
+                    try {
+                        byte[] manBytes = httpGetBytes(OTA_BASE_URL + "manifest.json?t=" + ts);
+                        new JSONObject(new String(manBytes, StandardCharsets.UTF_8));
+                        try (FileOutputStream f4 = new FileOutputStream(new File(staging, "manifest.json"))) { f4.write(manBytes); }
+                    } catch (Exception ignored) {}
+
+                    synchronized (otaLock) {
+                        File otaDir = new File(getFilesDir(), "ota_www");
+                        File otaOld = new File(getFilesDir(), "ota_old");
+                        deleteDirRecursive(otaOld);
+                        if (otaDir.exists()) otaDir.renameTo(otaOld);
+                        if (!staging.renameTo(otaDir)) {
+                            if (otaOld.exists()) otaOld.renameTo(otaDir);
+                            throw new Exception("Swap failed");
+                        }
+                        deleteDirRecursive(otaOld);
+                        useOtaOverlay = true;
+                    }
+
+                    final String doneVer = newVer;
+                    runOnUiThread(() -> {
+                        otaUpdating = false;
+                        if (webView != null) {
+                            webView.clearCache(false);
+                            webView.evaluateJavascript("window.__onOtaUpdateResult && window.__onOtaUpdateResult(true," + JSONObject.quote(doneVer) + ",\"\")", null);
+                            webView.postDelayed(() -> {
+                                if (webView != null) {
+                                    pageReady = false;
+                                    webView.loadUrl(APP_START_URL);
+                                }
+                            }, 450);
+                        }
+                    });
+                } catch (Exception e) {
+                    deleteDirRecursive(staging);
+                    final String msg = e.getMessage() != null ? e.getMessage() : "network";
+                    runOnUiThread(() -> {
+                        otaUpdating = false;
+                        if (webView != null) {
+                            webView.evaluateJavascript("window.__onOtaUpdateResult && window.__onOtaUpdateResult(false,\"\"," + JSONObject.quote(msg) + ")", null);
+                        }
+                    });
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
         public boolean saveVault(final String json) {
             if (json == null || json.isEmpty()) return false;
             latestVaultCache = json;
@@ -565,7 +746,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Direct native file picker + ContentResolver read (works with 100% of Android file managers!)
         @JavascriptInterface
         public boolean pickBackupFileNative() {
             runOnUiThread(() -> {
@@ -589,7 +769,6 @@ public class MainActivity extends Activity {
             return true;
         }
 
-        // Native clipboard copy & read with zero browser permission popups
         @JavascriptInterface
         public boolean copyText(final String text) {
             if (text == null) return false;
