@@ -478,7 +478,7 @@
 <body>
   <!-- PIN Lock Screen -->
   <div id="lock-screen" class="hidden" style="display:none">
-    <form onsubmit="unlockWithPin(event)" class="card lock-card col" style="gap:14px">
+    <form onsubmit="unlockWithPin(event)" novalidate class="card lock-card col" style="gap:14px">
       <div id="lock-brand-slot" style="margin:0 auto;width:58px;height:58px">
         <svg class="brand-icon" style="width:58px;height:58px" viewBox="0 0 128 128" aria-hidden="true">
           <defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f766e"/><stop offset="100%" stop-color="#064e3b"/></linearGradient></defs>
@@ -495,7 +495,7 @@
         <h2 id="lock-app-title" style="font-size:18px">صرفياتي مقفل</h2>
         <p class="muted" style="margin-top:4px">بياناتك محفوظة محلياً على جهازك فقط. أدخل الرمز السري للمتابعة.</p>
       </div>
-      <input id="unlock-pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="••••" class="pin-input" required />
+      <input id="unlock-pin-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" class="pin-input" />
       <p id="unlock-error" class="hidden" style="color:var(--error);font-size:12px;font-weight:700">الرمز السري غير صحيح</p>
       <button type="submit" class="btn btn-primary" style="padding:11px">فتح التطبيق</button>
     </form>
@@ -522,7 +522,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.6</span>
+            <span class="pill">v4.7</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -1291,11 +1291,11 @@
             <div class="grid-2">
               <div>
                 <label for="set-micro-limit" class="field-label">حد النثريات الصغيرة (د.ع)</label>
-                <input id="set-micro-limit" type="number" inputmode="numeric" min="0" step="any" class="tabular" />
+                <input id="set-micro-limit" type="text" inputmode="numeric" autocomplete="off" placeholder="25000" class="tabular" />
               </div>
               <div>
                 <label for="set-lux-limit" class="field-label">الحد الأقصى لنسبة الكماليات (%)</label>
-                <input id="set-lux-limit" type="number" min="1" max="100" step="1" class="tabular" />
+                <input id="set-lux-limit" type="text" inputmode="numeric" autocomplete="off" placeholder="25" class="tabular" />
               </div>
             </div>
             <div class="row" style="justify-content:flex-end">
@@ -1714,7 +1714,7 @@
 
   <!-- MODALS -->
   <div id="tx-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('tx-modal')"><div class="modal-panel">
-    <form id="tx-form" onsubmit="saveTransaction(event)" class="dialog-body">
+    <form id="tx-form" onsubmit="saveTransaction(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="tx-modal-title">إضافة صرف جديد</h3>
         <div class="row" style="gap:6px">
@@ -1726,7 +1726,7 @@
       <input type="hidden" id="tx-approve-ref" />
       <div>
         <label for="tx-amount" class="field-label">المبلغ (دينار عراقي)</label>
-        <input id="tx-amount" type="number" inputmode="numeric" min="1" step="any" required placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
+        <input id="tx-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
         <div class="quick-amts">
           <button type="button" onclick="addQuickAmount('tx-amount',1000)">+1 ألف</button>
           <button type="button" onclick="addQuickAmount('tx-amount',5000)">+5 آلاف</button>
@@ -1744,8 +1744,8 @@
         <input id="tx-note" type="text" oninput="onTxNoteAutoCategorize()" placeholder="مثال: مسواق سوق جميلة، مطعم كباب، بنزين محطة، صيدلية، مولدة..." autocomplete="off" />
       </div>
       <div class="grid-2">
-        <div><label for="tx-category" class="field-label">القسم (يتبّوب تلقائياً)</label><select id="tx-category" onchange="txCategoryManuallyPicked=true; onTxCategoryChange()" required></select></div>
-        <div><label for="tx-date" class="field-label">التاريخ</label><input id="tx-date" type="date" required class="tabular" /></div>
+        <div><label for="tx-category" class="field-label">القسم (يتبّوب تلقائياً)</label><select id="tx-category" onchange="txCategoryManuallyPicked=true; onTxCategoryChange()"></select></div>
+        <div><label for="tx-date" class="field-label">التاريخ</label><input id="tx-date" type="date" class="tabular" /></div>
       </div>
       <div>
         <div class="between" style="margin-bottom:5px"><label class="field-label" style="margin:0">نوع الصرف</label><span id="tx-type-hint" class="muted"></span></div>
@@ -1762,7 +1762,7 @@
   </div></div>
 
   <div id="spouse-tx-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('spouse-tx-modal')"><div class="modal-panel">
-    <form onsubmit="saveSpouseDraft(event)" class="dialog-body">
+    <form onsubmit="saveSpouseDraft(event)" novalidate class="dialog-body">
       <div class="between">
         <h3>💐 إضافة صرف لإرساله للموافقة</h3>
         <button type="button" onclick="closeDialog('spouse-tx-modal')" class="btn-ghost">✕</button>
@@ -1770,7 +1770,7 @@
       <input type="hidden" id="sp-id" />
       <div>
         <label for="sp-amount" class="field-label">المبلغ (دينار عراقي)</label>
-        <input id="sp-amount" type="number" inputmode="numeric" min="1" step="any" required placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
+        <input id="sp-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 25000" class="tabular" style="font-size:16px;font-weight:800" />
         <div class="quick-amts">
           <button type="button" onclick="addQuickAmount('sp-amount',1000)">+1 ألف</button>
           <button type="button" onclick="addQuickAmount('sp-amount',5000)">+5 آلاف</button>
@@ -1780,10 +1780,10 @@
         </div>
       </div>
       <div class="grid-2">
-        <div><label for="sp-category" class="field-label">القسم</label><select id="sp-category" required></select></div>
-        <div><label for="sp-date" class="field-label">التاريخ</label><input id="sp-date" type="date" required class="tabular" /></div>
+        <div><label for="sp-category" class="field-label">القسم</label><select id="sp-category"></select></div>
+        <div><label for="sp-date" class="field-label">التاريخ</label><input id="sp-date" type="date" class="tabular" /></div>
       </div>
-      <div><label for="sp-note" class="field-label">الوصف / الملاحظة</label><input id="sp-note" type="text" required placeholder="مثال: مسواق، ملابس أطفال، صيدلية..." /></div>
+      <div><label for="sp-note" class="field-label">الوصف / الملاحظة</label><input id="sp-note" type="text" placeholder="مثال: مسواق، ملابس أطفال، صيدلية..." /></div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('spouse-tx-modal')" class="btn btn-outline">إلغاء</button>
         <button type="submit" class="btn btn-primary">إضافة للمسودة</button>
@@ -1792,14 +1792,14 @@
   </div></div>
 
   <div id="income-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('income-modal')"><div class="modal-panel">
-    <form onsubmit="saveIncome(event)" class="dialog-body">
+    <form onsubmit="saveIncome(event)" novalidate class="dialog-body">
       <div class="between">
         <h3>تعديل الدخل الشهري (<span id="inc-month-lbl"></span>)</h3>
         <button type="button" onclick="closeDialog('income-modal')" class="btn-ghost">✕</button>
       </div>
-      <div><label for="inc-salary" class="field-label">الراتب الأساسي (د.ع)</label><input id="inc-salary" type="number" inputmode="numeric" min="0" step="any" required class="tabular" /></div>
-      <div><label for="inc-incentive" class="field-label">حوافز / أرباح (د.ع)</label><input id="inc-incentive" type="number" inputmode="numeric" min="0" step="any" required class="tabular" /></div>
-      <div><label for="inc-extra" class="field-label">دخل إضافي (د.ع)</label><input id="inc-extra" type="number" inputmode="numeric" min="0" step="any" required class="tabular" /></div>
+      <div><label for="inc-salary" class="field-label">الراتب الأساسي (د.ع)</label><input id="inc-salary" type="text" inputmode="numeric" autocomplete="off" placeholder="0" class="tabular" /></div>
+      <div><label for="inc-incentive" class="field-label">حوافز / أرباح (د.ع)</label><input id="inc-incentive" type="text" inputmode="numeric" autocomplete="off" placeholder="0" class="tabular" /></div>
+      <div><label for="inc-extra" class="field-label">دخل إضافي (د.ع)</label><input id="inc-extra" type="text" inputmode="numeric" autocomplete="off" placeholder="0" class="tabular" /></div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('income-modal')" class="btn btn-outline">إلغاء</button>
         <button type="submit" class="btn btn-primary">حفظ الدخل</button>
@@ -1808,15 +1808,15 @@
   </div></div>
 
   <div id="cat-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('cat-modal')"><div class="modal-panel">
-    <form onsubmit="saveCategory(event)" class="dialog-body">
+    <form onsubmit="saveCategory(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="cat-modal-title">إضافة قسم جديد</h3>
         <button type="button" onclick="closeDialog('cat-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="cat-id" />
       <div style="display:grid;grid-template-columns:72px 1fr;gap:10px">
-        <div><label for="cat-icon" class="field-label">الرمز</label><input id="cat-icon" type="text" required maxlength="4" value="📌" style="text-align:center;font-size:18px" /></div>
-        <div><label for="cat-name" class="field-label">اسم القسم</label><input id="cat-name" type="text" required /></div>
+        <div><label for="cat-icon" class="field-label">الرمز</label><input id="cat-icon" type="text" maxlength="4" value="📌" style="text-align:center;font-size:18px" /></div>
+        <div><label for="cat-name" class="field-label">اسم القسم</label><input id="cat-name" type="text" placeholder="مثال: مسواق، مواصلات..." /></div>
       </div>
       <div class="grid-2">
         <div><label for="cat-type" class="field-label">النوع الافتراضي</label><select id="cat-type"><option value="essential">أساسي</option><option value="luxury">كماليات</option></select></div>
@@ -1824,7 +1824,7 @@
       </div>
       <div>
         <label for="cat-budget" class="field-label">الميزانية الشهرية (د.ع)</label>
-        <input id="cat-budget" type="number" inputmode="numeric" min="0" step="any" required class="tabular" />
+        <input id="cat-budget" type="text" inputmode="numeric" autocomplete="off" placeholder="0" class="tabular" />
         <div id="cat-budget-scope-wrap" class="col" style="gap:6px;margin-top:8px">
           <label class="row" style="font-size:12px;cursor:pointer"><input type="radio" name="cat-budget-scope" value="month" checked style="width:auto" /><span>لهذا الشهر فقط (<span id="cat-scope-month"></span>)</span></label>
           <label class="row" style="font-size:12px;cursor:pointer"><input type="radio" name="cat-budget-scope" value="global" style="width:auto" /><span>الميزانية الافتراضية لكل الأشهر القادمة</span></label>
@@ -1918,13 +1918,13 @@
   </div></div>
 
   <div id="debt-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('debt-modal')"><div class="modal-panel">
-    <form onsubmit="saveDebt(event)" class="dialog-body">
+    <form onsubmit="saveDebt(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="debt-modal-title">💳 قسط / دين جديد</h3>
         <button type="button" onclick="closeDialog('debt-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="debt-id" />
-      <div><label for="debt-name" class="field-label">الوصف / اسم الجهة أو الشخص</label><input id="debt-name" type="text" required placeholder="مثال: قسط بيت روان ستي، سلفة..." /></div>
+      <div><label for="debt-name" class="field-label">الوصف / اسم الجهة أو الشخص</label><input id="debt-name" type="text" placeholder="مثال: قسط بيت روان ستي، سلفة..." /></div>
       <div>
         <label class="field-label">نوع الالتزام</label>
         <div class="radio-grid">
@@ -1933,12 +1933,12 @@
         </div>
       </div>
       <div class="grid-2">
-        <div><label for="debt-total" class="field-label">إجمالي المبلغ (د.ع)</label><input id="debt-total" type="number" inputmode="numeric" min="1" step="any" required class="tabular" /></div>
-        <div><label for="debt-paid" class="field-label">المدفوع لحد الآن (د.ع)</label><input id="debt-paid" type="number" inputmode="numeric" min="0" step="any" value="0" required class="tabular" /></div>
+        <div><label for="debt-total" class="field-label">إجمالي المبلغ (د.ع)</label><input id="debt-total" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 1000000" class="tabular" /></div>
+        <div><label for="debt-paid" class="field-label">المدفوع لحد الآن (د.ع)</label><input id="debt-paid" type="text" inputmode="numeric" autocomplete="off" value="0" placeholder="0" class="tabular" /></div>
       </div>
       <div class="grid-2">
-        <div><label for="debt-monthly" class="field-label">القسط الشهري (د.ع)</label><input id="debt-monthly" type="number" inputmode="numeric" min="0" step="any" value="0" required class="tabular" /></div>
-        <div><label for="debt-day" class="field-label">يوم الاستحقاق بالشهر</label><input id="debt-day" type="number" inputmode="numeric" min="1" max="28" value="1" required class="tabular" /></div>
+        <div><label for="debt-monthly" class="field-label">القسط الشهري (د.ع)</label><input id="debt-monthly" type="text" inputmode="numeric" autocomplete="off" value="0" placeholder="0" class="tabular" /></div>
+        <div><label for="debt-day" class="field-label">يوم الاستحقاق بالشهر</label><input id="debt-day" type="text" inputmode="numeric" autocomplete="off" value="1" placeholder="1 - 28" class="tabular" /></div>
       </div>
       <div><label for="debt-note" class="field-label">ملاحظة (اختياري)</label><input id="debt-note" type="text" placeholder="مثال: رقم العقد أو اسم الشخص" /></div>
       <div class="row" style="justify-content:flex-end">
@@ -1949,14 +1949,14 @@
   </div></div>
 
   <div id="debt-pay-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('debt-pay-modal')"><div class="modal-panel" style="width:min(94vw,400px)">
-    <form onsubmit="submitDebtPayment(event)" class="dialog-body">
+    <form onsubmit="submitDebtPayment(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="dp-title">تسجيل دفعة قسط</h3>
         <button type="button" onclick="closeDialog('debt-pay-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="dp-debt-id" />
-      <div><label for="dp-amount" class="field-label">مبلغ الدفعة (د.ع)</label><input id="dp-amount" type="number" inputmode="numeric" min="1" step="any" required class="tabular" style="font-size:16px;font-weight:800" /></div>
-      <div><label for="dp-date" class="field-label">التاريخ</label><input id="dp-date" type="date" required class="tabular" /></div>
+      <div><label for="dp-amount" class="field-label">مبلغ الدفعة (د.ع)</label><input id="dp-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 100000" class="tabular" style="font-size:16px;font-weight:800" /></div>
+      <div><label for="dp-date" class="field-label">التاريخ</label><input id="dp-date" type="date" class="tabular" /></div>
       <label id="dp-log-tx-wrap" class="subcard row" style="font-size:12px;cursor:pointer">
         <input id="dp-log-tx" type="checkbox" checked style="width:auto" />
         <span>تسجيل الدفعة أيضاً كعملية صرف في هذا الشهر (قسم أقساط والتزامات)</span>
@@ -1969,18 +1969,18 @@
   </div></div>
 
   <div id="rec-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('rec-modal')"><div class="modal-panel">
-    <form onsubmit="saveRecurring(event)" class="dialog-body">
+    <form onsubmit="saveRecurring(event)" novalidate class="dialog-body">
       <div class="between">
         <h3 id="rec-modal-title">إضافة مصروف ثابت شهري</h3>
         <button type="button" onclick="closeDialog('rec-modal')" class="btn-ghost">✕</button>
       </div>
       <input type="hidden" id="rec-id" />
-      <div><label for="rec-title" class="field-label">الوصف</label><input id="rec-title" type="text" required /></div>
+      <div><label for="rec-title" class="field-label">الوصف</label><input id="rec-title" type="text" placeholder="مثال: اشتراك إنترنت، مولدة..." /></div>
       <div class="grid-2">
-        <div><label for="rec-amount" class="field-label">المبلغ (د.ع)</label><input id="rec-amount" type="number" inputmode="numeric" min="1" step="any" required class="tabular" /></div>
-        <div><label for="rec-day" class="field-label">يوم الاستحقاق</label><input id="rec-day" type="number" inputmode="numeric" min="1" max="28" value="1" required class="tabular" /></div>
+        <div><label for="rec-amount" class="field-label">المبلغ (د.ع)</label><input id="rec-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 50000" class="tabular" /></div>
+        <div><label for="rec-day" class="field-label">يوم الاستحقاق</label><input id="rec-day" type="text" inputmode="numeric" autocomplete="off" value="1" placeholder="1 - 28" class="tabular" /></div>
       </div>
-      <div><label for="rec-category" class="field-label">القسم</label><select id="rec-category" required></select></div>
+      <div><label for="rec-category" class="field-label">القسم</label><select id="rec-category"></select></div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('rec-modal')" class="btn btn-outline">إلغاء</button>
         <button type="submit" class="btn btn-primary">حفظ</button>
@@ -2031,11 +2031,11 @@
   </div></div>
 
   <div id="pin-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('pin-modal')"><div class="modal-panel" style="width:min(94vw,360px)">
-    <form onsubmit="savePin(event)" class="dialog-body">
+    <form onsubmit="savePin(event)" novalidate class="dialog-body">
       <div class="between"><h3>🔐 تعيين رمز سري محلي (PIN)</h3><button type="button" onclick="closeDialog('pin-modal')" class="btn-ghost">✕</button></div>
       <p class="muted">اختر رمزاً من 4 إلى 8 أرقام. يُخزن محلياً كبصمة مشفّرة SHA-256 فقط.</p>
-      <div><label for="pin-new" class="field-label">الرمز السري الجديد</label><input id="pin-new" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required placeholder="4 إلى 8 أرقام" class="pin-input" /></div>
-      <div><label for="pin-confirm" class="field-label">تأكيد الرمز السري</label><input id="pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required placeholder="أعد إدخال الرمز" class="pin-input" /></div>
+      <div><label for="pin-new" class="field-label">الرمز السري الجديد</label><input id="pin-new" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4 إلى 8 أرقام" class="pin-input" /></div>
+      <div><label for="pin-confirm" class="field-label">تأكيد الرمز السري</label><input id="pin-confirm" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="أعد إدخال الرمز" class="pin-input" /></div>
       <p id="pin-form-err" class="hidden" style="color:var(--error);font-size:12px;font-weight:700"></p>
       <div class="row" style="justify-content:flex-end"><button type="button" onclick="closeDialog('pin-modal')" class="btn btn-outline">إلغاء</button><button type="submit" class="btn btn-primary">حفظ القفل</button></div>
     </form>
@@ -2138,11 +2138,11 @@
       <div class="grid-3">
         <div>
           <label for="inv-capital" class="field-label">رأس المال المتاح (د.ع)</label>
-          <input id="inv-capital" type="number" inputmode="numeric" min="0" step="any" value="3000000" oninput="renderInvestModal()" class="tabular" />
+          <input id="inv-capital" type="text" inputmode="numeric" autocomplete="off" value="3000000" placeholder="3000000" oninput="renderInvestModal()" class="tabular" />
         </div>
         <div>
           <label for="inv-monthly" class="field-label">إضافة شهرية (د.ع)</label>
-          <input id="inv-monthly" type="number" inputmode="numeric" min="0" step="any" value="250000" oninput="renderInvestModal()" class="tabular" />
+          <input id="inv-monthly" type="text" inputmode="numeric" autocomplete="off" value="250000" placeholder="250000" oninput="renderInvestModal()" class="tabular" />
         </div>
         <div>
           <label for="inv-years" class="field-label">المدة (بالسنوات)</label>
@@ -2241,7 +2241,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.6</strong>
+          <strong id="net-modal-version" class="tabular">v4.7</strong>
         </div>
         <div id="net-ota-note" class="between hidden">
           <span class="muted">نظام التحديث</span>

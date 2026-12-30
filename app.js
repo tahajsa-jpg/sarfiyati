@@ -187,7 +187,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.6";
+    const APP_VERSION = "4.7";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -480,11 +480,14 @@
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
     function genId(prefix) { return prefix + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6); }
     function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function normalizeDigits(v) {
+      return String(v ?? "")
+        .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+        .replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)]);
+    }
     function parseFlexNumber(v) {
       if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-      const s = String(v ?? "")
-        .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
-        .replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)])
+      const s = normalizeDigits(v)
         .replace(/[,،\s_]/g, "")
         .replace(/[^0-9.\-]/g, "");
       const n = Number(s);
@@ -3697,9 +3700,9 @@
       renderInvestModal();
     }
     function renderInvestModal() {
-      const cap = Math.max(0, Number(document.getElementById("inv-capital").value) || 0);
-      const monthly = Math.max(0, Number(document.getElementById("inv-monthly").value) || 0);
-      const years = Math.max(1, Number(document.getElementById("inv-years").value) || 3);
+      const cap = Math.max(0, Math.round(parseFlexNumber(document.getElementById("inv-capital").value)));
+      const monthly = Math.max(0, Math.round(parseFlexNumber(document.getElementById("inv-monthly").value)));
+      const years = Math.max(1, Math.round(parseFlexNumber(document.getElementById("inv-years").value)) || 3);
 
       // Emergency fund readiness check
       const m = getMonthRead(currentMonth);
@@ -3778,7 +3781,7 @@
     function addInvestAsGoal(ideaId) {
       const it = INVEST_IDEAS.find(x => x.id === ideaId);
       if (!it) return;
-      const cap = Math.max(0, Number(document.getElementById("inv-capital").value) || 0);
+      const cap = Math.max(0, Math.round(parseFlexNumber(document.getElementById("inv-capital").value)));
       state.goals.push({
         id: genId("goal"),
         name: `استثمار: ${it.title}`,
@@ -3805,7 +3808,7 @@
     // =========================================================================
     function renderTransactions() {
       const m = getMonthRead(currentMonth);
-      const q = (document.getElementById("tx-search").value || "").trim().toLowerCase();
+      const q = normalizeDigits((document.getElementById("tx-search").value || "").trim()).toLowerCase();
       const fCat = document.getElementById("tx-filter-cat").value, fType = document.getElementById("tx-filter-type").value, sort = document.getElementById("tx-sort").value;
       const microLimit = state.settings.microLimit;
       const filtered = m.transactions.filter(t => {
@@ -4131,14 +4134,16 @@
         const d = state.debts.find(x => x.id === id); if (!d) return;
         document.getElementById("debt-modal-title").textContent = "تعديل قسط / دين";
         document.getElementById("debt-name").value = d.name;
-        document.querySelector(`input[name="debt-dir"][value="${d.direction}"]`).checked = true;
+        const dirEl = document.querySelector(`input[name="debt-dir"][value="${d.direction === "owed" ? "owed" : "owe"}"]`);
+        if (dirEl) dirEl.checked = true;
         document.getElementById("debt-total").value = d.total; document.getElementById("debt-paid").value = d.paid;
         document.getElementById("debt-monthly").value = d.monthly; document.getElementById("debt-day").value = d.dueDay;
         document.getElementById("debt-note").value = d.note || "";
       } else {
         document.getElementById("debt-modal-title").textContent = "💳 قسط / دين جديد";
         document.getElementById("debt-name").value = "";
-        document.querySelector('input[name="debt-dir"][value="owe"]').checked = true;
+        const dirEl = document.querySelector('input[name="debt-dir"][value="owe"]');
+        if (dirEl) dirEl.checked = true;
         document.getElementById("debt-total").value = ""; document.getElementById("debt-paid").value = 0;
         document.getElementById("debt-monthly").value = 0; document.getElementById("debt-day").value = 1;
         document.getElementById("debt-note").value = "";
@@ -4148,18 +4153,23 @@
     function saveDebt(e) {
       e.preventDefault();
       const id = document.getElementById("debt-id").value;
+      const name = document.getElementById("debt-name").value.trim();
+      const total = Math.max(0, Math.round(parseFlexNumber(document.getElementById("debt-total").value)));
+      const rawPaid = Math.max(0, Math.round(parseFlexNumber(document.getElementById("debt-paid").value)));
+      if (!name) { showToast("يرجى كتابة اسم الدين أو القسط"); document.getElementById("debt-name").focus(); return; }
+      if (!total || total <= 0) { showToast("يرجى إدخال إجمالي المبلغ بشكل صحيح"); document.getElementById("debt-total").focus(); return; }
+      const clampedPaid = Math.min(total, rawPaid);
       const obj = {
-        name: document.getElementById("debt-name").value.trim(),
+        name,
         direction: document.querySelector('input[name="debt-dir"]:checked')?.value || "owe",
-        total: Math.max(0, Number(document.getElementById("debt-total").value) || 0),
-        paid: Math.max(0, Number(document.getElementById("debt-paid").value) || 0),
-        monthly: Math.max(0, Number(document.getElementById("debt-monthly").value) || 0),
-        dueDay: Math.min(28, Math.max(1, Number(document.getElementById("debt-day").value) || 1)),
+        total,
+        paid: clampedPaid,
+        monthly: Math.max(0, Math.round(parseFlexNumber(document.getElementById("debt-monthly").value))),
+        dueDay: Math.min(28, Math.max(1, Math.round(parseFlexNumber(document.getElementById("debt-day").value)) || 1)),
         note: document.getElementById("debt-note").value.trim()
       };
-      if (!obj.name || !obj.total) return;
-      if (id) { const d = state.debts.find(x => x.id === id); if (d) Object.assign(d, obj); showToast("تم تحديث السجل"); }
-      else { state.debts.push({ id: genId("debt"), ...obj, history: [] }); showToast("تمت إضافة الالتزام"); }
+      if (id) { const d = state.debts.find(x => x.id === id); if (d) Object.assign(d, obj); showToast(rawPaid > total ? "تم التحديث وضبط المدفوع لحد الإجمالي ✅" : "تم تحديث السجل ✅"); }
+      else { state.debts.push({ id: genId("debt"), ...obj, history: [] }); showToast(rawPaid > total ? "تمت الإضافة وضبط المدفوع لحد الإجمالي ✅" : "تمت إضافة الالتزام ✅"); }
       saveState(); closeDialog("debt-modal"); renderAll();
     }
     function openDebtPayModal(debtId) {
@@ -4176,9 +4186,10 @@
     function submitDebtPayment(e) {
       e.preventDefault();
       const d = state.debts.find(x => x.id === document.getElementById("dp-debt-id").value); if (!d) return;
-      const amt = Math.max(0, Number(document.getElementById("dp-amount").value) || 0);
-      const date = document.getElementById("dp-date").value;
-      if (!amt || !date) return;
+      const amt = Math.max(0, Math.round(parseFlexNumber(document.getElementById("dp-amount").value)));
+      const date = (document.getElementById("dp-date").value || "").trim();
+      if (!amt || amt <= 0) { showToast("يرجى إدخال مبلغ الدفعة بشكل صحيح"); document.getElementById("dp-amount").focus(); return; }
+      if (!date) { showToast("يرجى تحديد تاريخ الدفعة"); document.getElementById("dp-date").focus(); return; }
       d.paid = Math.min(d.total, d.paid + amt);
       d.history.push({ date, amount: amt, note: "دفعة مسجلة" });
       if (d.direction === "owe" && document.getElementById("dp-log-tx").checked) {
@@ -4189,7 +4200,7 @@
         });
       }
       saveState(); closeDialog("debt-pay-modal"); renderAll();
-      showToast(`تم تسجيل دفعة ${fmtIQD(amt)} بنجاح`);
+      showToast(`تم تسجيل دفعة ${fmtIQD(amt)} بنجاح ✅`);
     }
     function deleteDebt(id) { state.debts = state.debts.filter(d => d.id !== id); saveState(); renderAll(); showToast("تم الحذف"); }
 
@@ -4417,16 +4428,18 @@
     function saveSpouseDraft(e) {
       e.preventDefault();
       const id = document.getElementById("sp-id").value;
-      const amount = Math.max(0, Number(document.getElementById("sp-amount").value) || 0);
+      const amount = Math.max(0, Math.round(parseFlexNumber(document.getElementById("sp-amount").value)));
       const category = document.getElementById("sp-category").value;
-      const date = document.getElementById("sp-date").value;
+      const date = (document.getElementById("sp-date").value || "").trim();
       const note = document.getElementById("sp-note").value.trim();
-      if (!amount || !date) return;
+      if (!amount || amount <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("sp-amount").focus(); return; }
+      if (!date) { showToast("يرجى تحديد التاريخ"); document.getElementById("sp-date").focus(); return; }
+      if (!note) { showToast("يرجى كتابة وصف الصرف"); document.getElementById("sp-note").focus(); return; }
       const type = getCategory(category).defaultType;
       if (id) { const d = state.spouseDrafts.find(x => x.id === id); if (d) Object.assign(d, { amount, category, type, date, note }); }
       else { state.spouseDrafts.push({ id: genId("spd"), amount, category, type, date, note }); }
       saveState(); closeDialog("spouse-tx-modal"); renderSpouseDrafts();
-      showToast("تمت الإضافة لقائمة المقترحات");
+      showToast("تمت الإضافة لقائمة المقترحات ✅");
     }
     function deleteSpouseDraft(id) { state.spouseDrafts = state.spouseDrafts.filter(x => x.id !== id); saveState(); renderSpouseDrafts(); }
     function clearSpouseDrafts() { state.spouseDrafts = []; saveState(); renderSpouseDrafts(); showToast("تم مسح المسودة"); }
@@ -4527,9 +4540,11 @@
       }).join("") : `<p class="muted">لا توجد أشهر مخزونة.</p>`;
     }
     function saveSettings() {
-      state.settings.microLimit = Math.max(0, Number(document.getElementById("set-micro-limit").value) || 0);
-      state.settings.luxuryLimitPct = Math.min(100, Math.max(1, Number(document.getElementById("set-lux-limit").value) || 25));
-      saveState(); renderAll(); showToast("تم حفظ الإعدادات");
+      state.settings.microLimit = Math.max(0, Math.round(parseFlexNumber(document.getElementById("set-micro-limit").value)));
+      state.settings.luxuryLimitPct = Math.min(100, Math.max(1, Math.round(parseFlexNumber(document.getElementById("set-lux-limit").value)) || 25));
+      document.getElementById("set-micro-limit").value = state.settings.microLimit;
+      document.getElementById("set-lux-limit").value = state.settings.luxuryLimitPct;
+      saveState(); renderAll(); showToast("تم حفظ الإعدادات ✅");
     }
     async function exportJSON() {
       const filename = `sarfiyati-v4-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -4753,7 +4768,8 @@
         document.getElementById("tx-modal-title").textContent = "تعديل عملية صرف";
         document.getElementById("tx-amount").value = tx.amount; document.getElementById("tx-category").value = tx.category;
         document.getElementById("tx-date").value = tx.date; document.getElementById("tx-note").value = tx.note || "";
-        form.querySelector(`input[name="tx-type"][value="${tx.type}"]`).checked = true;
+        const typeEl = form.querySelector(`input[name="tx-type"][value="${tx.type === "luxury" ? "luxury" : "essential"}"]`);
+        if (typeEl) typeEl.checked = true;
       } else {
         document.getElementById("tx-modal-title").textContent = "إضافة صرف جديد";
         const today = new Date(), tm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
@@ -4777,11 +4793,13 @@
       e.preventDefault();
       const id = document.getElementById("tx-id").value;
       const approveRef = document.getElementById("tx-approve-ref").value;
-      const amount = Math.max(0, Number(document.getElementById("tx-amount").value) || 0);
-      const category = document.getElementById("tx-category").value, date = document.getElementById("tx-date").value;
+      const amount = Math.max(0, Math.round(parseFlexNumber(document.getElementById("tx-amount").value)));
+      const category = document.getElementById("tx-category").value;
+      const date = (document.getElementById("tx-date").value || "").trim();
       const type = document.querySelector('input[name="tx-type"]:checked')?.value || getCategory(category).defaultType;
       const note = document.getElementById("tx-note").value.trim();
-      if (!amount || !date) return;
+      if (!amount || amount <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("tx-amount").focus(); return; }
+      if (!date) { showToast("يرجى تحديد تاريخ العملية"); document.getElementById("tx-date").focus(); return; }
       const targetMonth = date.slice(0, 7);
       if (note) learnMerchantCategory(note, category);
 
@@ -4794,19 +4812,20 @@
         });
         if (it) it.status = "approved";
         cleanupEmptyBatches();
-        showToast("تمت الموافقة وحفظ العملية المعدّلة");
+        showToast("تمت الموافقة وحفظ العملية المعدّلة ✅");
       } else if (id) {
         const old = getMonthRead(currentMonth), idx = old.transactions.findIndex(t => t.id === id);
+        let movedMonth = false;
         if (idx >= 0) {
           const orig = old.transactions[idx];
           const updated = { ...orig, amount, category, type, date, note, createdAt: orig.createdAt, updatedAt: Date.now() };
           if (targetMonth === currentMonth) state.months[currentMonth].transactions[idx] = updated;
-          else { state.months[currentMonth].transactions.splice(idx, 1); ensureMonthWrite(targetMonth).transactions.push(updated); }
+          else { state.months[currentMonth].transactions.splice(idx, 1); ensureMonthWrite(targetMonth).transactions.push(updated); movedMonth = true; }
         }
-        showToast("تم تحديث العملية");
+        showToast(movedMonth ? `تم تحديث ونقل العملية إلى ${formatMonthLabel(targetMonth)} ✅` : "تم تحديث العملية ✅");
       } else {
         ensureMonthWrite(targetMonth).transactions.push({ id: genId("tx"), amount, category, type, date, note, createdAt: Date.now() });
-        currentMonth = targetMonth; showToast("تمت إضافة عملية الصرف");
+        currentMonth = targetMonth; showToast("تمت إضافة عملية الصرف ✅");
       }
       saveState(); closeDialog("tx-modal"); renderAll();
     }
@@ -4820,10 +4839,10 @@
     }
     function saveIncome(e) {
       e.preventDefault(); const m = ensureMonthWrite(currentMonth);
-      m.salary = Math.max(0, Number(document.getElementById("inc-salary").value) || 0);
-      m.incentive = Math.max(0, Number(document.getElementById("inc-incentive").value) || 0);
-      m.extra = Math.max(0, Number(document.getElementById("inc-extra").value) || 0);
-      saveState(); closeDialog("income-modal"); renderAll(); showToast("تم تحديث الدخل الشهري");
+      m.salary = Math.max(0, Math.round(parseFlexNumber(document.getElementById("inc-salary").value)));
+      m.incentive = Math.max(0, Math.round(parseFlexNumber(document.getElementById("inc-incentive").value)));
+      m.extra = Math.max(0, Math.round(parseFlexNumber(document.getElementById("inc-extra").value)));
+      saveState(); closeDialog("income-modal"); renderAll(); showToast("تم تحديث الدخل الشهري ✅");
     }
     function openCatModal(catId) {
       document.getElementById("cat-id").value = catId || "";
@@ -4849,8 +4868,8 @@
       e.preventDefault();
       const id = document.getElementById("cat-id").value, icon = document.getElementById("cat-icon").value.trim() || "📌";
       const name = document.getElementById("cat-name").value.trim(), defaultType = document.getElementById("cat-type").value;
-      const color = document.getElementById("cat-color").value, budget = Math.max(0, Number(document.getElementById("cat-budget").value) || 0);
-      if (!name) return;
+      const color = document.getElementById("cat-color").value, budget = Math.max(0, Math.round(parseFlexNumber(document.getElementById("cat-budget").value)));
+      if (!name) { showToast("يرجى كتابة اسم القسم"); document.getElementById("cat-name").focus(); return; }
       if (id) {
         const c = state.categories.find(x => x.id === id);
         if (c) {
@@ -4862,8 +4881,8 @@
             for (const m of Object.values(state.months)) m.transactions.forEach(t => { if (t.category === id) { t.type = defaultType; t.updatedAt = Date.now(); } });
           }
         }
-        showToast("تم تحديث القسم");
-      } else { state.categories.push({ id: genId("cat"), name, icon, color, defaultType, budget }); showToast("تمت إضافة القسم"); }
+        showToast("تم تحديث القسم ✅");
+      } else { state.categories.push({ id: genId("cat"), name, icon, color, defaultType, budget }); showToast("تمت إضافة القسم ✅"); }
       saveState(); closeDialog("cat-modal"); renderAll();
     }
     function deleteCategory() {
@@ -4889,12 +4908,13 @@
     function saveRecurring(e) {
       e.preventDefault();
       const id = document.getElementById("rec-id").value, title = document.getElementById("rec-title").value.trim();
-      const amount = Math.max(0, Number(document.getElementById("rec-amount").value) || 0);
-      const dayOfMonth = Math.min(28, Math.max(1, Number(document.getElementById("rec-day").value) || 1));
+      const amount = Math.max(0, Math.round(parseFlexNumber(document.getElementById("rec-amount").value)));
+      const dayOfMonth = Math.min(28, Math.max(1, Math.round(parseFlexNumber(document.getElementById("rec-day").value)) || 1));
       const category = document.getElementById("rec-category").value;
-      if (!title || !amount) return;
-      if (id) { const r = state.recurring.find(x => x.id === id); if (r) Object.assign(r, { title, amount, dayOfMonth, category }); showToast("تم تحديث الثابت"); }
-      else { state.recurring.push({ id: genId("rec"), title, amount, dayOfMonth, category }); showToast("تمت إضافة المصروف الثابت"); }
+      if (!title) { showToast("يرجى كتابة وصف المصروف الثابت"); document.getElementById("rec-title").focus(); return; }
+      if (!amount || amount <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("rec-amount").focus(); return; }
+      if (id) { const r = state.recurring.find(x => x.id === id); if (r) Object.assign(r, { title, amount, dayOfMonth, category }); showToast("تم تحديث الثابت ✅"); }
+      else { state.recurring.push({ id: genId("rec"), title, amount, dayOfMonth, category }); showToast("تمت إضافة المصروف الثابت ✅"); }
       saveState(); closeDialog("rec-modal"); renderAll();
     }
     function deleteRecurring(id) { state.recurring = state.recurring.filter(r => r.id !== id); saveState(); renderAll(); showToast("تم حذف المصروف الثابت"); }
@@ -5030,7 +5050,9 @@
     function openPinModal() { document.getElementById("pin-new").value = ""; document.getElementById("pin-confirm").value = ""; document.getElementById("pin-form-err").classList.add("hidden"); openDialog("pin-modal"); }
     function savePin(e) {
       e.preventDefault();
-      const p1 = document.getElementById("pin-new").value.trim(), p2 = document.getElementById("pin-confirm").value.trim(), err = document.getElementById("pin-form-err");
+      const p1 = normalizeDigits(document.getElementById("pin-new").value.trim());
+      const p2 = normalizeDigits(document.getElementById("pin-confirm").value.trim());
+      const err = document.getElementById("pin-form-err");
       if (!/^\d{4,8}$/.test(p1)) { err.textContent = "الرمز يجب أن يكون من 4 إلى 8 أرقام"; err.classList.remove("hidden"); return; }
       if (p1 !== p2) { err.textContent = "الرمزان غير متطابقين"; err.classList.remove("hidden"); return; }
       const salt = bytesToB64(randBytes(16));
@@ -5055,7 +5077,8 @@
     function unlockWithPin(e) {
       e.preventDefault();
       const stored = getStoredPin(), ls = document.getElementById("lock-screen"), app = document.getElementById("app-shell"), nav = document.getElementById("main-nav");
-      if (!stored || hashPinSync(document.getElementById("unlock-pin-input").value.trim(), stored.salt) === stored.hash) {
+      const entered = normalizeDigits(document.getElementById("unlock-pin-input").value.trim());
+      if (!stored || hashPinSync(entered, stored.salt) === stored.hash) {
         document.documentElement.removeAttribute("data-pin-locked");
         ls.classList.add("hidden"); ls.style.display = "none";
         app.classList.remove("hidden"); app.style.display = "";
