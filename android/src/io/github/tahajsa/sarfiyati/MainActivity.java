@@ -3,6 +3,7 @@ package io.github.tahajsa.sarfiyati;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -20,7 +21,6 @@ import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
-import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
 import android.util.Base64;
@@ -52,8 +52,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -66,6 +64,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_AUDIO_PERM = 1002;
     private static final int REQ_VOICE_RECOG = 1003;
+    private static final int REQ_DIRECT_BACKUP_PICK = 1004;
     private static final String VAULT_FILE = "sarfiyati_vault.json";
     private static final String VAULT_BAK = "sarfiyati_vault.bak.json";
 
@@ -74,6 +73,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingWebPermission;
     private String pendingVoiceTarget = "smart";
+    private volatile boolean pageReady = false;
+    private volatile String pendingIncomingImport = null;
 
     private final Object vaultLock = new Object();
     private volatile String latestVaultCache = null;
@@ -90,7 +91,6 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // Handle Android 15 edge-to-edge system bars + keyboard insets cleanly
         rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
@@ -116,12 +116,71 @@ public class MainActivity extends Activity {
         setContentView(rootLayout);
 
         configureWebView();
+        handleIncomingIntent(getIntent());
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(APP_START_URL);
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (streamUri != null) {
+                readUriAndDispatchImport(streamUri);
+                return;
+            }
+            String extraText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (extraText != null && !extraText.trim().isEmpty()) {
+                deliverIncomingImport(extraText);
+            }
+        } else if (Intent.ACTION_VIEW.equals(action)) {
+            Uri dataUri = intent.getData();
+            if (dataUri != null) {
+                readUriAndDispatchImport(dataUri);
+            }
+        }
+    }
+
+    private void readUriAndDispatchImport(final Uri uri) {
+        ioExecutor.execute(() -> {
+            try {
+                InputStream is = getContentResolver().openInputStream(uri);
+                String text = readStreamToUtf8(is);
+                if (text != null && !text.trim().isEmpty()) {
+                    deliverIncomingImport(text);
+                } else {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذّرت قراءة الملف المختار", Toast.LENGTH_SHORT).show());
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذّر فتح الملف — جرّب النسخ واللصق السريع", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    private void deliverIncomingImport(final String rawText) {
+        if (rawText == null || rawText.trim().isEmpty()) return;
+        pendingIncomingImport = rawText;
+        runOnUiThread(() -> {
+            if (pageReady && webView != null) {
+                String toSend = pendingIncomingImport;
+                pendingIncomingImport = null;
+                if (toSend != null) {
+                    webView.evaluateJavascript("window.__onNativePickedBackup && window.__onNativePickedBackup(" + JSONObject.quote(toSend) + ")", null);
+                }
+            }
+        });
     }
 
     private void configureWebView() {
@@ -140,6 +199,17 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new NativeBridge(), "SarfiyatiNative");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageReady = true;
+                String pending = pendingIncomingImport;
+                if (pending != null) {
+                    pendingIncomingImport = null;
+                    view.evaluateJavascript("window.__onNativePickedBackup && window.__onNativePickedBackup(" + JSONObject.quote(pending) + ")", null);
+                }
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -178,24 +248,18 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // Launch DocumentsUI directly (no createChooser!) for instant opening inside Downloads
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                // Use ACTION_GET_CONTENT directly without broken EXTRA_INITIAL_URI so Samsung/Xiaomi/Android file pickers show all Downloads immediately
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType(wantImageOnly ? "image/*" : "*/*");
-                if (!wantImageOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    try {
-                        Uri downloadsUri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload");
-                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, downloadsUri);
-                    } catch (Exception ignored) {}
-                }
+                intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
 
                 try {
                     startActivityForResult(intent, REQ_FILE_CHOOSER);
                     return true;
                 } catch (Exception e) {
-                    // Fallback to ACTION_GET_CONTENT directly
                     try {
-                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                         fallback.addCategory(Intent.CATEGORY_OPENABLE);
                         fallback.setType(wantImageOnly ? "image/*" : "*/*");
                         startActivityForResult(fallback, REQ_FILE_CHOOSER);
@@ -307,7 +371,6 @@ public class MainActivity extends Activity {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
-                // Save directly in root Downloads so user sees the file immediately!
                 values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 values.put(MediaStore.Downloads.IS_PENDING, 1);
 
@@ -372,6 +435,10 @@ public class MainActivity extends Activity {
                 }
             }
             cb.onReceiveValue(results);
+        } else if (requestCode == REQ_DIRECT_BACKUP_PICK) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                readUriAndDispatchImport(data.getData());
+            }
         } else if (requestCode == REQ_VOICE_RECOG) {
             String spoken = "";
             if (resultCode == RESULT_OK && data != null) {
@@ -441,7 +508,6 @@ public class MainActivity extends Activity {
             return true;
         }
 
-        // Non-blocking background atomic write so saveState() never lags the UI
         @JavascriptInterface
         public boolean saveVault(final String json) {
             if (json == null || json.isEmpty()) return false;
@@ -499,7 +565,68 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Fast zero-Base64 text save directly to root Downloads on background thread
+        // Direct native file picker + ContentResolver read (works with 100% of Android file managers!)
+        @JavascriptInterface
+        public boolean pickBackupFileNative() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+                    startActivityForResult(intent, REQ_DIRECT_BACKUP_PICK);
+                } catch (Exception e) {
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType("*/*");
+                        startActivityForResult(fallback, REQ_DIRECT_BACKUP_PICK);
+                    } catch (Exception e2) {
+                        Toast.makeText(MainActivity.this, "تعذّر فتح مدير الملفات — استخدم النقل بالنسخ واللصق", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+            return true;
+        }
+
+        // Native clipboard copy & read with zero browser permission popups
+        @JavascriptInterface
+        public boolean copyText(final String text) {
+            if (text == null) return false;
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("Sarfiyati Backup", text));
+                    }
+                } catch (Exception ignored) {}
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public String readClipboard() {
+            final String[] res = new String[]{""};
+            final Object lock = new Object();
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null && cm.hasPrimaryClip()) {
+                        ClipData clip = cm.getPrimaryClip();
+                        if (clip != null && clip.getItemCount() > 0) {
+                            CharSequence cs = clip.getItemAt(0).coerceToText(MainActivity.this);
+                            if (cs != null) res[0] = cs.toString();
+                        }
+                    }
+                } catch (Exception ignored) {}
+                synchronized (lock) { lock.notifyAll(); }
+            });
+            synchronized (lock) {
+                try { lock.wait(800); } catch (InterruptedException ignored) {}
+            }
+            return res[0];
+        }
+
         @JavascriptInterface
         public boolean exportTextToDownloads(final String filename, final String mimeType, final String textContent) {
             if (textContent == null) return false;
@@ -513,7 +640,6 @@ public class MainActivity extends Activity {
             return true;
         }
 
-        // Async binary save directly to root Downloads
         @JavascriptInterface
         public boolean exportToDownloads(final String filename, final String mimeType, final String base64Data) {
             if (base64Data == null) return false;
@@ -531,7 +657,6 @@ public class MainActivity extends Activity {
             return true;
         }
 
-        // Instant in-app backup list from Downloads (scans root Downloads + Downloads/Sarfiyati)
         @JavascriptInterface
         public String listSavedBackups() {
             JSONArray arr = new JSONArray();

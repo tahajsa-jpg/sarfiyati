@@ -187,7 +187,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.3";
+    const APP_VERSION = "4.4";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -776,7 +776,7 @@
     // =========================================================================
     // SAFE VAULT ENGINE (Persistent Storage + IndexedDB Mirror + Native APK Vault + External File Sync)
     // =========================================================================
-    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati.apk";
+    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.4.apk";
     const VAULT_META_KEY = "sarfiyati_v4_vault_meta";
     const VAULT_DB_NAME = "sarfiyati_vault_db";
     const VAULT_STORE = "snapshots";
@@ -1062,7 +1062,7 @@
         }
       }
 
-      if (linkBtn) linkBtn.classList.toggle("hidden", typeof window.showSaveFilePicker !== "function");
+      if (linkBtn) linkBtn.classList.toggle("hidden", isNativeAndroidApp() || typeof window.showSaveFilePicker !== "function");
       if (linkedRow && linkedLbl) {
         if (vaultLinkedHandle && meta.linkedFileName) {
           linkedLbl.textContent = `📂 مرتبط تلقائياً بالملف: ${meta.linkedFileName}`;
@@ -4495,8 +4495,93 @@
       await saveBlobToDevice(blob, `sarfiyati-${currentMonth}.csv`, csvText);
       showToast("تم تصدير جدول الشهر CSV في التنزيلات");
     }
-    function importBackupJsonText(rawText) {
+    function encodeFullBackupCode() {
+      const payload = JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() });
+      const bytes = new TextEncoder().encode(payload);
+      return "SARFIYATI_BACKUP_V1:" + bytesToB64(bytes);
+    }
+    function decodeBackupTransferText(rawText) {
       const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
+      if (!clean) return "";
+      const m = clean.match(/SARFIYATI_BACKUP_V1:([A-Za-z0-9+/=\s]+)/);
+      if (m) {
+        const b64 = m[1].replace(/\s+/g, "");
+        return new TextDecoder().decode(b64ToBytes(b64));
+      }
+      return clean;
+    }
+    async function copyFullBackupToClipboard() {
+      try {
+        const code = encodeFullBackupCode();
+        if (window.SarfiyatiNative && typeof window.SarfiyatiNative.copyText === "function") {
+          window.SarfiyatiNative.copyText(code);
+          recordExternalBackup("نسخ سريع");
+          showToast("تم نسخ كل بياناتك! افتح التطبيق الجديد واضغط «📥 لصق واستيراد بياناتي» 📋");
+          return;
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(code);
+          recordExternalBackup("نسخ سريع");
+          showToast("تم نسخ كل بياناتك! افتح تطبيق الأندرويد واضغط «📥 لصق واستيراد بياناتي» 📋");
+          return;
+        }
+        throw new Error("no-clip");
+      } catch (e) {
+        const code = encodeFullBackupCode();
+        const ta = document.getElementById("paste-import-input");
+        if (ta) {
+          ta.value = code;
+          openDialog("paste-import-modal");
+          setTimeout(() => { ta.focus(); ta.select(); }, 80);
+          showToast("حدّد الكود واضغط «نسخ»، ثم ألصقه في التطبيق الجديد 📋");
+        }
+      }
+    }
+    function openPasteImportModal() {
+      const ta = document.getElementById("paste-import-input");
+      if (ta) ta.value = "";
+      openDialog("paste-import-modal");
+    }
+    async function pasteBackupFromClipboard() {
+      const ta = document.getElementById("paste-import-input");
+      try {
+        let txt = "";
+        if (window.SarfiyatiNative && typeof window.SarfiyatiNative.readClipboard === "function") {
+          txt = String(window.SarfiyatiNative.readClipboard() || "");
+        } else if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+          txt = String(await navigator.clipboard.readText() || "");
+        }
+        if (txt && txt.trim()) {
+          if (ta) ta.value = txt.trim();
+          showToast("تم اللصق من الحافظة — اضغط «✅ استيراد البيانات الآن» 📋");
+        } else {
+          showToast("الحافظة فارغة — انسخ بياناتك أولاً أو ألصق يدوياً بالمربع");
+        }
+      } catch {
+        showToast("اضغط ضغطة مطوّلة داخل المربع واختر «لصق» 📋");
+        if (ta) ta.focus();
+      }
+    }
+    function submitPasteImport() {
+      const ta = document.getElementById("paste-import-input");
+      const raw = ta ? ta.value : "";
+      if (!raw || !raw.trim()) {
+        showToast("ألصق كود البيانات أو نص JSON أولاً");
+        return;
+      }
+      if (importBackupJsonText(raw)) {
+        closeDialog("paste-import-modal");
+      }
+    }
+    function importBackupJsonText(rawText) {
+      let decoded = "";
+      try {
+        decoded = decodeBackupTransferText(rawText);
+      } catch {
+        showToast("كود النسخة غير مكتمل — تأكد من نسخه بالكامل");
+        return false;
+      }
+      const clean = String(decoded || "").replace(/^\uFEFF/, "").trim();
       if (!clean) { showToast("الملف فارغ أو تعذّرت قراءته"); return false; }
       try {
         const p = JSON.parse(clean);
@@ -4521,11 +4606,18 @@
         showToast("تم استيراد النسخة الاحتياطية بنجاح! ✅");
         return true;
       } catch {
-        showToast("الملف المختار ليس نسخة احتياطية صالحة من صرفياتي");
+        showToast("الملف أو النص المختار ليس نسخة احتياطية صالحة من صرفياتي");
         return false;
       }
     }
+    window.__onNativePickedBackup = function(rawText) {
+      importBackupJsonText(rawText);
+    };
     function openQuickImportPicker() {
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.pickBackupFileNative === "function") {
+        window.SarfiyatiNative.pickBackupFileNative();
+        return;
+      }
       const inp = document.getElementById("import-file");
       if (!inp) return;
       inp.value = "";
@@ -4545,9 +4637,12 @@
       cachedNativeDownloadsList = Array.isArray(items) ? items : [];
       if (listEl) {
         if (!cachedNativeDownloadsList.length) {
-          listEl.innerHTML = `<div class="subcard col" style="gap:4px;text-align:center">
-            <p style="font-weight:700">لا توجد ملفات نسخ احتياطية ظاهرة في التنزيلات حالياً</p>
-            <p class="muted">اضغط «📂 فتح مدير الملفات» بالأسفل لاختيار الملف من أي مجلد بجهازك.</p>
+          listEl.innerHTML = `<div class="subcard col" style="gap:5px;text-align:right">
+            <p style="font-weight:700">ملاحظة نظام أندرويد:</p>
+            <p class="muted">نظام أندرويد يخفي ملفات متصفح كروم عن الفحص التلقائي لحماية الخصوصية. عندك 3 طرق سريعة شغالة فوراً:</p>
+            <p class="muted">1) اضغط <strong>«📥 لصق البيانات»</strong> بالأسفل بعد ما تنسخها من كروم (الأسرع — 3 ثوانٍ!).</p>
+            <p class="muted">2) أو اضغط <strong>«📂 فتح مدير الملفات»</strong> بالأسفل واختر الملف من التنزيلات.</p>
+            <p class="muted">3) أو من تطبيق <strong>ملفاتي ← التنزيلات</strong> اضغط على الملف ← <strong>مشاركة ← صرفياتي</strong>.</p>
           </div>`;
         } else {
           listEl.innerHTML = cachedNativeDownloadsList.map((it, idx) => {

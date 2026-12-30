@@ -469,7 +469,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.3</span>
+            <span class="pill">v4.4</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -1075,10 +1075,21 @@
           </div>
         </div>
 
+        <div class="subcard col" style="gap:8px;border-inline-start:4px solid var(--success)">
+          <div>
+            <p style="font-weight:800;font-size:12.5px">⚡ نقل سريع بالنسخ واللصق (أسرع طريقة — بدون ملفات!)</p>
+            <p class="muted">اضغط «نسخ بياناتي» من النسخة القديمة، ثم افتح التطبيق الجديد واضغط «لصق واستيراد» — تنقل كل بياناتك بـ 3 ثوانٍ.</p>
+          </div>
+          <div class="row wrap" style="gap:8px">
+            <button type="button" onclick="copyFullBackupToClipboard()" class="btn btn-primary">📋 نسخ بياناتي (للنقل)</button>
+            <button type="button" onclick="openPasteImportModal()" class="btn btn-outline">📥 لصق واستيراد بياناتي</button>
+          </div>
+        </div>
+
         <div class="row wrap" style="gap:8px">
           <button type="button" onclick="quickVaultSaveToDevice()" class="btn btn-primary">💾 حفظ نسخة سريعة بالجهاز</button>
-          <button type="button" id="btn-native-dl-import" onclick="openNativeDownloadsPicker()" class="btn btn-outline hidden">⚡ استيراد فوري من التنزيلات</button>
-          <button type="button" onclick="openQuickImportPicker()" class="btn btn-outline">📂 استيراد نسخة من الذاكرة</button>
+          <button type="button" id="btn-native-dl-import" onclick="openNativeDownloadsPicker()" class="btn btn-outline hidden">⚡ استيراد من التنزيلات</button>
+          <button type="button" onclick="openQuickImportPicker()" class="btn btn-outline">📂 استيراد ملف من الذاكرة</button>
           <button type="button" onclick="openCryptoModal('export')" class="btn btn-outline">🔐 نسخة مشفّرة لتليكرام / واتساب</button>
           <button type="button" id="btn-link-vault-file" onclick="linkExternalVaultFile()" class="btn btn-outline hidden">📂 ربط ملف خزنة تلقائي</button>
         </div>
@@ -1090,10 +1101,10 @@
 
         <div id="vault-apk-box" class="subcard between wrap" style="gap:10px;border-inline-start:4px solid var(--primary)">
           <div class="min-w-0">
-            <p style="font-weight:800;font-size:12.5px">📱 تطبيق أندرويد مستقل 100% عن كروم (APK)</p>
+            <p style="font-weight:800;font-size:12.5px">📱 تطبيق أندرويد مستقل 100% عن كروم (APK v4.4)</p>
             <p class="muted">ينزل كتطبيق منفصل بذاكرة خاصة داخل النظام — حتى لو مسحت كروم بالكامل، بياناتك تبقى محفوظة وما تنمسح أبداً.</p>
           </div>
-          <a id="btn-download-apk" href="https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati.apk" download="sarfiyati.apk" class="btn btn-primary" style="text-decoration:none;flex-shrink:0">⬇️ تحميل تطبيق الأندرويد (APK)</a>
+          <a id="btn-download-apk" href="https://github.com/tahajsa-jpg/sarfiyati/raw/main/sarfiyati-v4.4.apk" download="sarfiyati-v4.4.apk" class="btn btn-primary" style="text-decoration:none;flex-shrink:0">⬇️ تحميل تطبيق الأندرويد (APK)</a>
         </div>
       </div>
 
@@ -2019,6 +2030,26 @@
     </div>
   </div></div>
 
+  <!-- Instant Zero-File Copy/Paste Transfer Modal -->
+  <div id="paste-import-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('paste-import-modal')"><div class="modal-panel" style="width:min(94vw,460px)">
+    <div class="dialog-body">
+      <div class="between">
+        <h3>📥 نقل البيانات بالنسخ واللصق (بدون ملفات)</h3>
+        <button type="button" onclick="closeDialog('paste-import-modal')" class="btn-ghost">✕</button>
+      </div>
+      <p class="muted">اضغط «📋 نسخ بياناتي» من النسخة القديمة بالمتصفح، ثم افتح هذه النافذة هنا واضغط «📋 لصق من الحافظة» ثم «✅ استيراد الآن»:</p>
+      <div class="row wrap" style="gap:8px">
+        <button type="button" onclick="pasteBackupFromClipboard()" class="btn btn-primary">📋 لصق من الحافظة تلقائياً</button>
+        <button type="button" onclick="document.getElementById('paste-import-input').value=''" class="btn btn-outline">مسح</button>
+      </div>
+      <textarea id="paste-import-input" rows="5" placeholder="ألصق كود البيانات هنا (SARFIYATI_BACKUP_V1:... أو نص JSON)..." style="width:100%;font-family:monospace;font-size:11.5px;direction:ltr;text-align:left"></textarea>
+      <div class="between wrap" style="gap:8px">
+        <button type="button" onclick="closeDialog('paste-import-modal')" class="btn btn-outline">إلغاء</button>
+        <button type="button" onclick="submitPasteImport()" class="btn btn-primary">✅ استيراد البيانات الآن</button>
+      </div>
+    </div>
+  </div></div>
+
   <!-- Instant In-App Downloads Backup Picker (Android APK Zero-Lag Import) -->
   <div id="downloads-picker-modal" class="modal-overlay hidden" style="display:none" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('downloads-picker-modal')"><div class="modal-panel" style="width:min(94vw,440px)">
     <div class="dialog-body">
@@ -2026,11 +2057,11 @@
         <h3>⚡ النسخ المحفوظة في التنزيلات</h3>
         <button type="button" onclick="closeDialog('downloads-picker-modal')" class="btn-ghost">✕</button>
       </div>
-      <p class="muted">اختر أي نسخة احتياطية محفوظة بذاكرة التنزيلات لاستيرادها فوراً بدون انتظار مدير الملفات:</p>
+      <p class="muted">اختر أي نسخة محفوظة أو استخدم «📂 فتح مدير الملفات» أو شارك ملف النسخة من «ملفاتي ← التنزيلات ← مشاركة ← صرفياتي»:</p>
       <div id="downloads-picker-list" class="col" style="gap:8px;max-height:52vh;overflow:auto"></div>
       <div class="between wrap" style="gap:8px">
         <button type="button" onclick="closeDialog('downloads-picker-modal'); openQuickImportPicker();" class="btn btn-outline">📂 فتح مدير الملفات</button>
-        <button type="button" onclick="closeDialog('downloads-picker-modal')" class="btn btn-primary">إغلاق</button>
+        <button type="button" onclick="closeDialog('downloads-picker-modal'); openPasteImportModal();" class="btn btn-primary">📥 لصق البيانات</button>
       </div>
     </div>
   </div></div>
@@ -2050,7 +2081,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.3</strong>
+          <strong id="net-modal-version" class="tabular">v4.4</strong>
         </div>
         <div class="between">
           <span class="muted">آخر فحص للتحديثات</span>
