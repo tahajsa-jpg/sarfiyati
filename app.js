@@ -187,7 +187,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.0";
+    const APP_VERSION = "4.1";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -493,23 +493,23 @@
     const PALETTE_KEY = "sarfiyati_v3_palette";
     const CUSTOM_COLOR_KEY = "sarfiyati_v3_custom_color";
     const APP_PALETTES = [
-      { id: "teal",   name: "زمردي",    swatch: "#0f766e", light: { primary: "#0f766e", hover: "#0d625b", fg: "#ffffff", bg: "#f3f6f7", surface: "#ffffff", alt: "#f8fafb", border: "#dfe7eb", soft: "#ecf1f4", sec: "#e2eaed" }, dark: { primary: "#14b8a6", hover: "#2dd4bf", fg: "#042f2e", bg: "#0b1116", surface: "#121c24", alt: "#17242e", border: "#243544", soft: "#1d2c38", sec: "#1e2d3b" } },
-      { id: "royal",  name: "ملكي أزرق", swatch: "#2563eb", light: { primary: "#2563eb", hover: "#1d4ed8", fg: "#ffffff", bg: "#eef3fb", surface: "#ffffff", alt: "#f5f8ff", border: "#d6e2f5", soft: "#e6eefb", sec: "#dde7f8" }, dark: { primary: "#60a5fa", hover: "#93c5fd", fg: "#0b1a36", bg: "#090f1d", surface: "#111a2e", alt: "#16223b", border: "#243558", soft: "#1c2b48", sec: "#1e2e4f" } },
-      { id: "violet", name: "بنفسجي",    swatch: "#7c3aed", light: { primary: "#7c3aed", hover: "#6d28d9", fg: "#ffffff", bg: "#f4f1fc", surface: "#ffffff", alt: "#faf8ff", border: "#e2daf5", soft: "#eee8fb", sec: "#e7dff8" }, dark: { primary: "#a78bfa", hover: "#c4b5fd", fg: "#1e1038", bg: "#0f0b1a", surface: "#181228", alt: "#211936", border: "#332852", soft: "#292043", sec: "#2d234a" } },
-      { id: "rose",   name: "عنابي",     swatch: "#e11d48", light: { primary: "#e11d48", hover: "#be123c", fg: "#ffffff", bg: "#fcf1f4", surface: "#ffffff", alt: "#fff7f9", border: "#f5d7e0", soft: "#fae8ee", sec: "#f7dce4" }, dark: { primary: "#fb7185", hover: "#fda4af", fg: "#330812", bg: "#170b10", surface: "#24121a", alt: "#2e1722", border: "#472434", soft: "#3b1e2b", sec: "#40202f" } },
-      { id: "amber",  name: "ذهبي دافئ", swatch: "#d97706", light: { primary: "#d97706", hover: "#b45309", fg: "#ffffff", bg: "#fbf7ef", surface: "#ffffff", alt: "#fffcf5", border: "#efe2ca", soft: "#f6eee0", sec: "#f2e5ce" }, dark: { primary: "#fbbf24", hover: "#fcd34d", fg: "#2e1b02", bg: "#141009", surface: "#20190f", alt: "#292014", border: "#423420", soft: "#352919", sec: "#3b2e1c" } },
+      { id: "teal",   name: "مريمية هادئ", swatch: "#3f7d72", light: { primary: "#3f7d72", hover: "#33685f", fg: "#ffffff", bg: "#eff3f2", surface: "#f8fbfa", alt: "#f1f6f5", border: "#d5e0de", soft: "#e4ecea", sec: "#dce6e4" }, dark: { primary: "#6ba89d", hover: "#82bcb2", fg: "#0c1f1c", bg: "#121918", surface: "#192221", alt: "#1f2a29", border: "#2b3937", soft: "#23302e", sec: "#263432" } },
+      { id: "royal",  name: "نيلي ناعم",   swatch: "#4a6fa5", light: { primary: "#4a6fa5", hover: "#3b5b8a", fg: "#ffffff", bg: "#eff3f7", surface: "#f8fafc", alt: "#f1f5f9", border: "#d5dfe9", soft: "#e5ecf3", sec: "#dce5ef" }, dark: { primary: "#7ea1d1", hover: "#98b7e0", fg: "#0f1c2e", bg: "#12161e", surface: "#19202b", alt: "#1f2735", border: "#2c374a", soft: "#242e3e", sec: "#273244" } },
+      { id: "violet", name: "خزامي هادئ",  swatch: "#74629b", light: { primary: "#74629b", hover: "#5f4e84", fg: "#ffffff", bg: "#f3f1f7", surface: "#faf9fc", alt: "#f4f2f8", border: "#ddd7e9", soft: "#eae6f2", sec: "#e3ddf0" }, dark: { primary: "#a393c7", hover: "#b9acd6", fg: "#1b1429", bg: "#15131c", surface: "#1d1a26", alt: "#242030", border: "#342f44", soft: "#2b2638", sec: "#2f2a3e" } },
+      { id: "rose",   name: "وردي غباري",  swatch: "#a85a6b", light: { primary: "#a85a6b", hover: "#8e4858", fg: "#ffffff", bg: "#f7f1f3", surface: "#fcf9fa", alt: "#f6f0f2", border: "#e7d7dc", soft: "#f1e6e9", sec: "#ebdce0" }, dark: { primary: "#cf8c9a", hover: "#dea4b0", fg: "#291217", bg: "#1a1316", surface: "#241b1f", alt: "#2c2126", border: "#3f3037", soft: "#33262c", sec: "#382a31" } },
+      { id: "amber",  name: "رملي دافئ",   swatch: "#8f673d", light: { primary: "#8f673d", hover: "#75532f", fg: "#ffffff", bg: "#f6f3ee", surface: "#fbf9f6", alt: "#f5f1ea", border: "#e4dbcf", soft: "#efe9df", sec: "#e8e0d4" }, dark: { primary: "#c9a47a", hover: "#d8b994", fg: "#261a0c", bg: "#191612", surface: "#221e18", alt: "#2a251e", border: "#3d352b", soft: "#322b23", sec: "#362f26" } },
       { id: "ocean",  name: "سماوي",     swatch: "#0284c7", light: { primary: "#0284c7", hover: "#0369a1", fg: "#ffffff", bg: "#eef7fc", surface: "#ffffff", alt: "#f5fbff", border: "#d3e8f5", soft: "#e4f2fa", sec: "#daeef9" }, dark: { primary: "#38bdf8", hover: "#7dd3fc", fg: "#062133", bg: "#08121a", surface: "#0f1e2b", alt: "#152838", border: "#223d54", soft: "#1b3246", sec: "#1e364c" } },
-      { id: "forest", name: "أخضر غابات", swatch: "#15803d", light: { primary: "#15803d", hover: "#166534", fg: "#ffffff", bg: "#eff8f2", surface: "#ffffff", alt: "#f6fcf8", border: "#d5ebd9", soft: "#e5f5e9", sec: "#dcefe0" }, dark: { primary: "#4ade80", hover: "#86efac", fg: "#052e16", bg: "#08140d", surface: "#0f2117", alt: "#142b1e", border: "#214530", soft: "#1a3726", sec: "#1d3d2b" } },
-      { id: "slate",  name: "فحمي فخم",  swatch: "#334155", light: { primary: "#334155", hover: "#1e293b", fg: "#ffffff", bg: "#f1f3f6", surface: "#ffffff", alt: "#f8f9fb", border: "#dce1e8", soft: "#eaedf2", sec: "#e2e6ed" }, dark: { primary: "#94a3b8", hover: "#cbd5e1", fg: "#0f172a", bg: "#0d0f13", surface: "#161920", alt: "#1d212b", border: "#2d3340", soft: "#242935", sec: "#272d3a" } }
+      { id: "forest", name: "زيتوني ناعم", swatch: "#587a5c", light: { primary: "#587a5c", hover: "#46654a", fg: "#ffffff", bg: "#f1f5f1", surface: "#f9fbf9", alt: "#f2f6f2", border: "#d7e2d8", soft: "#e6eee7", sec: "#dde8de" }, dark: { primary: "#89ad8d", hover: "#a0bfa3", fg: "#102112", bg: "#131914", surface: "#1a221b", alt: "#212b22", border: "#303d32", soft: "#273329", sec: "#2b382d" } },
+      { id: "slate",  name: "ضبابي راقي",  swatch: "#526071", light: { primary: "#526071", hover: "#3f4c5c", fg: "#ffffff", bg: "#f1f3f5", surface: "#f9fafb", alt: "#f3f5f7", border: "#d8dee5", soft: "#e7ebf0", sec: "#dfe4eb" }, dark: { primary: "#94a3b8", hover: "#aebbc9", fg: "#111827", bg: "#14161a", surface: "#1c1f25", alt: "#23272f", border: "#323844", soft: "#292e38", sec: "#2d333e" } }
     ];
     let currentThemeMode = "auto";
     let currentPaletteId = "teal";
-    let currentCustomColor = "#0f766e";
+    let currentCustomColor = "#3f7d72";
     let lastAutoPhase = null;
 
     function hexToRgbTuple(hex) {
-      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "#0f766e");
-      return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [15, 118, 110];
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "#3f7d72");
+      return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [63, 125, 114];
     }
     function mixHex(hex1, hex2, weight) {
       const a = hexToRgbTuple(hex1), b = hexToRgbTuple(hex2);
@@ -534,23 +534,24 @@
 
       let tokens;
       if (currentPaletteId === "custom") {
-        const base = currentCustomColor || "#0f766e";
-        const prim = isDark ? mixHex(base, "#ffffff", 0.25) : base;
-        const hov = isDark ? mixHex(prim, "#ffffff", 0.18) : mixHex(base, "#000000", 0.16);
+        const base = currentCustomColor || "#3f7d72";
+        const calmBase = mixHex(base, "#64748b", 0.18);
+        const prim = isDark ? mixHex(calmBase, "#dbe3ec", 0.28) : calmBase;
+        const hov = isDark ? mixHex(prim, "#ffffff", 0.14) : mixHex(calmBase, "#0f172a", 0.16);
         tokens = {
           primary: prim, hover: hov, fg: contrastTextForHex(prim),
-          bg: isDark ? (effectiveMode === "oled" ? "#000000" : mixHex("#0b0f14", base, 0.10)) : mixHex("#f5f7f9", base, 0.06),
-          surface: isDark ? (effectiveMode === "oled" ? "#0b0d10" : mixHex("#121820", base, 0.10)) : "#ffffff",
-          alt: isDark ? (effectiveMode === "oled" ? "#12161c" : mixHex("#18212b", base, 0.12)) : mixHex("#ffffff", base, 0.04),
-          border: isDark ? (effectiveMode === "oled" ? "#202630" : mixHex("#263342", base, 0.14)) : mixHex("#e2e8f0", base, 0.14),
-          soft: isDark ? (effectiveMode === "oled" ? "#181d25" : mixHex("#1e2936", base, 0.12)) : mixHex("#eef2f6", base, 0.08),
-          sec: isDark ? (effectiveMode === "oled" ? "#181e27" : mixHex("#202d3b", base, 0.14)) : mixHex("#e6ecf2", base, 0.12)
+          bg: isDark ? (effectiveMode === "oled" ? "#050709" : mixHex("#13161b", calmBase, 0.08)) : mixHex("#f1f3f5", calmBase, 0.04),
+          surface: isDark ? (effectiveMode === "oled" ? "#0e1116" : mixHex("#1a1f26", calmBase, 0.08)) : mixHex("#f8f9fa", calmBase, 0.02),
+          alt: isDark ? (effectiveMode === "oled" ? "#151a22" : mixHex("#212730", calmBase, 0.09)) : mixHex("#f2f5f7", calmBase, 0.03),
+          border: isDark ? (effectiveMode === "oled" ? "#232a35" : mixHex("#2e3744", calmBase, 0.10)) : mixHex("#d8e0e7", calmBase, 0.09),
+          soft: isDark ? (effectiveMode === "oled" ? "#1a202a" : mixHex("#252d38", calmBase, 0.09)) : mixHex("#e7ecf1", calmBase, 0.06),
+          sec: isDark ? (effectiveMode === "oled" ? "#1c232e" : mixHex("#28313d", calmBase, 0.10)) : mixHex("#dfe6ed", calmBase, 0.08)
         };
       } else {
         const pal = APP_PALETTES.find(p => p.id === currentPaletteId) || APP_PALETTES[0];
         const t = isDark ? pal.dark : pal.light;
         tokens = effectiveMode === "oled"
-          ? { ...t, bg: "#000000", surface: "#0b0d10", alt: "#12161c", border: "#202630", soft: "#181d25", sec: "#181e27" }
+          ? { ...t, bg: "#050709", surface: "#0e1116", alt: "#151a22", border: "#232a35", soft: "#1a202a", sec: "#1c232e" }
           : t;
       }
 
@@ -558,8 +559,8 @@
       root.style.setProperty("--primary", tokens.primary);
       root.style.setProperty("--primary-hover", tokens.hover);
       root.style.setProperty("--primary-fg", tokens.fg);
-      root.style.setProperty("--primary-soft", `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.18" : "0.12"})`);
-      root.style.setProperty("--primary-border", `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.38" : "0.28"})`);
+      root.style.setProperty("--primary-soft", `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.15" : "0.11"})`);
+      root.style.setProperty("--primary-border", `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.32" : "0.24"})`);
       root.style.setProperty("--link", tokens.primary);
       root.style.setProperty("--chart-ess", tokens.primary);
       root.style.setProperty("--bg", tokens.bg);
@@ -573,7 +574,7 @@
       const metaColor = isDark ? tokens.surface : tokens.primary;
       if (themeMeta) themeMeta.setAttribute("content", metaColor);
       try {
-        const prevRaw = localStorage.getItem("sarfiyati_v3_theme_vars");
+        const prevRaw = localStorage.getItem("sarfiyati_v4_theme_vars");
         const cacheObj = prevRaw ? JSON.parse(prevRaw) : {};
         cacheObj[effectiveMode] = {
           meta: metaColor,
@@ -581,8 +582,8 @@
             "--primary": tokens.primary,
             "--primary-hover": tokens.hover,
             "--primary-fg": tokens.fg,
-            "--primary-soft": `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.18" : "0.12"})`,
-            "--primary-border": `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.38" : "0.28"})`,
+            "--primary-soft": `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.15" : "0.11"})`,
+            "--primary-border": `rgba(${pr}, ${pg}, ${pb}, ${isDark ? "0.32" : "0.24"})`,
             "--link": tokens.primary,
             "--chart-ess": tokens.primary,
             "--bg": tokens.bg,
@@ -593,7 +594,7 @@
             "--secondary": tokens.sec
           }
         };
-        localStorage.setItem("sarfiyati_v3_theme_vars", JSON.stringify(cacheObj));
+        localStorage.setItem("sarfiyati_v4_theme_vars", JSON.stringify(cacheObj));
       } catch (e) {}
       const tBtn = document.getElementById("btn-theme");
       if (tBtn) tBtn.textContent = requested === "auto" ? "🔄" : (requested === "light" ? "☀️" : (requested === "dark" ? "🌙" : "🖤"));
@@ -617,7 +618,7 @@
         </button>`;
       }).join("");
       document.querySelectorAll("[data-palette-grid]").forEach(grid => { grid.innerHTML = cardsHtml; });
-      document.querySelectorAll("[data-custom-color]").forEach(inp => { inp.value = currentCustomColor || "#0f766e"; });
+      document.querySelectorAll("[data-custom-color]").forEach(inp => { inp.value = currentCustomColor || "#3f7d72"; });
     }
     function initTheme() {
       const savedMode = localStorage.getItem(THEME_KEY);
@@ -660,10 +661,10 @@
     function resetColorTheme() {
       currentThemeMode = "auto";
       currentPaletteId = "teal";
-      currentCustomColor = "#0f766e";
-      try { localStorage.setItem(THEME_KEY, "auto"); localStorage.setItem(PALETTE_KEY, "teal"); localStorage.setItem(CUSTOM_COLOR_KEY, "#0f766e"); } catch (e) {}
+      currentCustomColor = "#3f7d72";
+      try { localStorage.setItem(THEME_KEY, "auto"); localStorage.setItem(PALETTE_KEY, "teal"); localStorage.setItem(CUSTOM_COLOR_KEY, "#3f7d72"); } catch (e) {}
       applyColorTheme();
-      showToast("تمت استعادة الإضاءة التلقائية والألوان الافتراضية");
+      showToast("تمت استعادة الإضاءة التلقائية والألوان الهادئة الافتراضية");
     }
     function openThemeModal() { renderThemePickers(); openDialog("theme-modal"); }
     function toggleTheme() {

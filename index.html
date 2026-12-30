@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="صرفياتي — تطبيق شخصي مستقل لإدارة المصاريف، المقارنات، أهداف التوفير، الديون والأقساط، وموافقات العائلة بدون إنترنت." />
-  <meta name="theme-color" content="#0d6b5e" />
+  <meta name="theme-color" content="#3f7d72" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="صرفياتي" />
@@ -14,80 +14,80 @@
   <link id="manifest-link" rel="manifest" href="manifest.json" />
   <title>صرفياتي — تطبيق مستقل لإدارة المصاريف</title>
   <script>
-    (function(){try{var d=document.documentElement;var m=localStorage.getItem("sarfiyati_v2_theme")||"auto";var h=new Date().getHours();var t=(m==="auto")?((h>=6&&h<18)?"light":"dark"):m;d.setAttribute("data-theme",t);var rawVars=localStorage.getItem("sarfiyati_v3_theme_vars");if(rawVars){var all=JSON.parse(rawVars);var entry=all&&all[t];if(entry&&entry.vars){for(var k in entry.vars){d.style.setProperty(k,entry.vars[k]);}}if(entry&&entry.meta){var mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.setAttribute("content",entry.meta);}}if(localStorage.getItem("sarfiyati_v2_pin"))d.setAttribute("data-pin-locked","1");if(localStorage.getItem("sarfiyati_v2_privacy")==="1")d.setAttribute("data-privacy-blur","1");}catch(e){}})();
+    (function(){try{var d=document.documentElement;var m=localStorage.getItem("sarfiyati_v2_theme")||"auto";var h=new Date().getHours();var t=(m==="auto")?((h>=6&&h<18)?"light":"dark"):m;d.setAttribute("data-theme",t);var rawVars=localStorage.getItem("sarfiyati_v4_theme_vars");if(rawVars){var all=JSON.parse(rawVars);var entry=all&&all[t];if(entry&&entry.vars){for(var k in entry.vars){d.style.setProperty(k,entry.vars[k]);}}if(entry&&entry.meta){var mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.setAttribute("content",entry.meta);}}if(localStorage.getItem("sarfiyati_v2_pin"))d.setAttribute("data-pin-locked","1");if(localStorage.getItem("sarfiyati_v2_privacy")==="1")d.setAttribute("data-privacy-blur","1");}catch(e){}})();
   </script>
   <style>
     :root {
-      --bg: #f3f6f7;
-      --surface: #ffffff;
-      --surface-alt: #f8fafb;
-      --border: #dfe7eb;
-      --border-soft: #ecf1f4;
-      --text: #0f172a;
+      --bg: #eff3f2;
+      --surface: #f8fbfa;
+      --surface-alt: #f1f6f5;
+      --border: #d5e0de;
+      --border-soft: #e4ecea;
+      --text: #1e293b;
       --muted: #64748b;
-      --primary: #0f766e;
-      --primary-hover: #0d625b;
+      --primary: #3f7d72;
+      --primary-hover: #33685f;
       --primary-fg: #ffffff;
-      --primary-soft: rgba(15, 118, 110, 0.12);
-      --primary-border: rgba(15, 118, 110, 0.28);
-      --gold: #d97706;
-      --secondary: #e2eaed;
-      --secondary-fg: #1e293b;
-      --link: #0f766e;
-      --success: #059669;
-      --warning: #d97706;
-      --error: #dc2626;
-      --chart-ess: #0f766e;
-      --chart-lux: #f59e0b;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --primary-soft: rgba(63, 125, 114, 0.11);
+      --primary-border: rgba(63, 125, 114, 0.25);
+      --gold: #b88236;
+      --secondary: #dce6e4;
+      --secondary-fg: #263544;
+      --link: #3f7d72;
+      --success: #2f8568;
+      --warning: #b87a2e;
+      --error: #be5259;
+      --chart-ess: #3f7d72;
+      --chart-lux: #c9924b;
+      --shadow: 0 1px 3px rgba(30, 41, 59, 0.05), 0 1px 2px rgba(30, 41, 59, 0.03);
     }
     [data-theme="dark"] {
-      --bg: #0b1116;
-      --surface: #121c24;
-      --surface-alt: #17242e;
-      --border: #243544;
-      --border-soft: #1d2c38;
-      --text: #f1f5f9;
+      --bg: #121918;
+      --surface: #192221;
+      --surface-alt: #1f2a29;
+      --border: #2c3b39;
+      --border-soft: #243130;
+      --text: #e2e8f0;
       --muted: #94a3b8;
-      --primary: #14b8a6;
-      --primary-hover: #2dd4bf;
-      --primary-fg: #042f2e;
-      --primary-soft: rgba(20, 184, 166, 0.16);
-      --primary-border: rgba(20, 184, 166, 0.35);
-      --gold: #fbbf24;
-      --secondary: #1e2d3b;
-      --secondary-fg: #e2e8f0;
-      --link: #2dd4bf;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --error: #f87171;
-      --chart-ess: #14b8a6;
-      --chart-lux: #f59e0b;
-      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      --primary: #6ba89d;
+      --primary-hover: #82bcb2;
+      --primary-fg: #0c1f1c;
+      --primary-soft: rgba(107, 168, 157, 0.14);
+      --primary-border: rgba(107, 168, 157, 0.30);
+      --gold: #d4a35c;
+      --secondary: #273634;
+      --secondary-fg: #dce5ee;
+      --link: #82bcb2;
+      --success: #5ea88d;
+      --warning: #d4a35c;
+      --error: #d97a80;
+      --chart-ess: #6ba89d;
+      --chart-lux: #d4a35c;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
     }
     [data-theme="oled"] {
       --bg: #000000;
-      --surface: #0b0d10;
-      --surface-alt: #12161c;
-      --border: #202630;
-      --border-soft: #181d25;
-      --text: #f8fafc;
+      --surface: #0d1012;
+      --surface-alt: #14191c;
+      --border: #222a2e;
+      --border-soft: #1a2125;
+      --text: #e2e8f0;
       --muted: #94a3b8;
-      --primary: #14b8a6;
-      --primary-hover: #2dd4bf;
-      --primary-fg: #042f2e;
-      --primary-soft: rgba(20, 184, 166, 0.18);
-      --primary-border: rgba(20, 184, 166, 0.38);
-      --gold: #fbbf24;
-      --secondary: #181e27;
-      --secondary-fg: #e2e8f0;
-      --link: #2dd4bf;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --error: #f87171;
-      --chart-ess: #14b8a6;
-      --chart-lux: #f59e0b;
-      --shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+      --primary: #6ba89d;
+      --primary-hover: #82bcb2;
+      --primary-fg: #0c1f1c;
+      --primary-soft: rgba(107, 168, 157, 0.15);
+      --primary-border: rgba(107, 168, 157, 0.32);
+      --gold: #d4a35c;
+      --secondary: #1b2226;
+      --secondary-fg: #dce5ee;
+      --link: #82bcb2;
+      --success: #5ea88d;
+      --warning: #d4a35c;
+      --error: #d97a80;
+      --chart-ess: #6ba89d;
+      --chart-lux: #d4a35c;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -297,17 +297,17 @@
     .report-table tr:last-child td { border-bottom: none; }
     .export-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     @media (min-width: 640px) { .export-btn-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    .btn-pdf { background: #dc2626; color: #ffffff; }
+    .btn-pdf { background: #b8545a; color: #ffffff; }
     .btn-pdf:hover { opacity: 0.92; }
-    .btn-excel { background: #15803d; color: #ffffff; }
+    .btn-excel { background: #3b7a5e; color: #ffffff; }
     .btn-excel:hover { opacity: 0.92; }
-    .btn-word { background: #1d4ed8; color: #ffffff; }
+    .btn-word { background: #4a6fa5; color: #ffffff; }
     .btn-word:hover { opacity: 0.92; }
     .invest-card { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 14px; padding: 13px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.15s; }
     .invest-card:hover { border-color: var(--primary); }
-    .risk-low { background: rgba(5, 150, 105, 0.14); color: var(--success); }
-    .risk-mid { background: rgba(217, 119, 6, 0.14); color: var(--warning); }
-    .risk-skill { background: rgba(124, 58, 237, 0.14); color: #8b5cf6; }
+    .risk-low { background: rgba(47, 133, 104, 0.13); color: var(--success); }
+    .risk-mid { background: rgba(184, 122, 46, 0.13); color: var(--warning); }
+    .risk-skill { background: rgba(116, 98, 155, 0.14); color: #8c7ab5; }
     .invest-cta-card { border: 1.5px solid var(--primary-border); background: linear-gradient(135deg, var(--primary-soft), var(--surface)); }
     .smart-add-card { border: 1.5px solid var(--primary-border); background: linear-gradient(135deg, var(--primary-soft), var(--surface)); }
     .smart-preview { background: var(--surface); border: 1px dashed var(--primary-border); border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -321,9 +321,9 @@
     .ai-answer-box { background: var(--surface); border: 1px solid var(--primary-border); border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.65; }
     .btn-voice { background: var(--surface-alt); border: 1px solid var(--border); color: var(--text); }
     .btn-voice:hover { border-color: var(--primary); color: var(--primary); }
-    .btn-voice.listening { background: #dc2626 !important; color: #ffffff !important; border-color: #dc2626 !important; animation: voicePulse 1.1s infinite; }
-    @keyframes voicePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); } 50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); } }
-    .banner-update { border: 1.5px solid var(--success); background: linear-gradient(135deg, rgba(5, 150, 105, 0.12), var(--surface)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .btn-voice.listening { background: #be5259 !important; color: #ffffff !important; border-color: #be5259 !important; animation: voicePulse 1.1s infinite; }
+    @keyframes voicePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(190, 82, 89, 0.48); } 50% { box-shadow: 0 0 0 8px rgba(190, 82, 89, 0); } }
+    .banner-update { border: 1.5px solid var(--success); background: linear-gradient(135deg, rgba(47, 133, 104, 0.11), var(--surface)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
     .net-pill { cursor: pointer; border: 1px solid var(--border); transition: opacity 0.15s; }
     .net-pill:hover { opacity: 0.85; }
     .rep-action-box { border: 1.5px solid var(--border); border-radius: 14px; padding: 14px; background: var(--surface-alt); display: flex; flex-direction: column; gap: 10px; }
@@ -352,9 +352,9 @@
 
     /* Badges & Progress */
     .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--secondary); color: var(--secondary-fg); }
-    .pill-warn { background: var(--warning); color: #fff; }
-    .pill-ok { background: var(--success); color: #fff; }
-    .pill-err { background: var(--error); color: #fff; }
+    .pill-warn { background: rgba(184, 122, 46, 0.15); color: var(--warning); border: 1px solid rgba(184, 122, 46, 0.28); }
+    .pill-ok { background: rgba(47, 133, 104, 0.15); color: var(--success); border: 1px solid rgba(47, 133, 104, 0.28); }
+    .pill-err { background: rgba(190, 82, 89, 0.15); color: var(--error); border: 1px solid rgba(190, 82, 89, 0.28); }
     .progress-track { width: 100%; height: 8px; border-radius: 999px; background: var(--secondary); overflow: hidden; }
     .progress-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
 
@@ -469,7 +469,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.0</span>
+            <span class="pill">v4.1</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -559,8 +559,8 @@
           <button type="submit" id="smart-submit-btn" class="btn btn-primary" style="padding:10px 15px;flex-shrink:0">⚡ حفظ</button>
         </form>
 
-        <div id="voice-status-bar" class="subcard between hidden" style="border:1px solid #dc2626;padding:8px 12px">
-          <span id="voice-status-text" style="font-size:12px;font-weight:700;color:#dc2626">🎙️ جاري الاستماع... تكلّم الآن</span>
+        <div id="voice-status-bar" class="subcard between hidden" style="border:1px solid var(--error);padding:8px 12px">
+          <span id="voice-status-text" style="font-size:12px;font-weight:700;color:var(--error)">🎙️ جاري الاستماع... تكلّم الآن</span>
           <button type="button" onclick="stopVoiceEntry()" class="btn btn-outline" style="padding:4px 10px">إيقاف</button>
         </div>
 
@@ -1134,7 +1134,7 @@
               <p class="muted">اختر لونك المفضل لتلوين الأزرار والشريط السفلي والرسوم</p>
             </div>
           </div>
-          <input type="color" data-custom-color oninput="setCustomAccentColor(this.value)" value="#0f766e" style="width:48px;height:36px;padding:2px;cursor:pointer" title="لون مخصص للتطبيق" />
+          <input type="color" data-custom-color oninput="setCustomAccentColor(this.value)" value="#3f7d72" style="width:48px;height:36px;padding:2px;cursor:pointer" title="لون مخصص للتطبيق" />
         </div>
       </div>
 
@@ -1193,12 +1193,13 @@
         <div class="between wrap">
           <div class="swatch-row">
             <span class="muted">لون الأيقونة:</span>
-            <button type="button" onclick="pickBrandColor('#0f766e')" class="swatch-btn" style="background:#0f766e" title="زمردي"></button>
-            <button type="button" onclick="pickBrandColor('#1d4ed8')" class="swatch-btn" style="background:#1d4ed8" title="أزرق"></button>
-            <button type="button" onclick="pickBrandColor('#b45309')" class="swatch-btn" style="background:#b45309" title="ذهبي"></button>
-            <button type="button" onclick="pickBrandColor('#be123c')" class="swatch-btn" style="background:#be123c" title="عنابي"></button>
-            <button type="button" onclick="pickBrandColor('#15803d')" class="swatch-btn" style="background:#15803d" title="أخضر"></button>
-            <button type="button" onclick="pickBrandColor('#334155')" class="swatch-btn" style="background:#334155" title="رمادي داكن"></button>
+            <button type="button" onclick="pickBrandColor('#3f7d72')" class="swatch-btn" style="background:#3f7d72" title="مريمية هادئ"></button>
+            <button type="button" onclick="pickBrandColor('#0284c7')" class="swatch-btn" style="background:#0284c7" title="سماوي"></button>
+            <button type="button" onclick="pickBrandColor('#4a6fa5')" class="swatch-btn" style="background:#4a6fa5" title="نيلي ناعم"></button>
+            <button type="button" onclick="pickBrandColor('#8f673d')" class="swatch-btn" style="background:#8f673d" title="رملي دافئ"></button>
+            <button type="button" onclick="pickBrandColor('#a85a6b')" class="swatch-btn" style="background:#a85a6b" title="وردي غباري"></button>
+            <button type="button" onclick="pickBrandColor('#587a5c')" class="swatch-btn" style="background:#587a5c" title="زيتوني ناعم"></button>
+            <button type="button" onclick="pickBrandColor('#526071')" class="swatch-btn" style="background:#526071" title="ضبابي راقي"></button>
             <input id="brand-color-input" type="color" oninput="previewBrandingDraft()" style="width:38px;height:32px;padding:2px" title="لون مخصص" />
           </div>
           <button onclick="saveBranding()" class="btn btn-primary">✓ حفظ الاسم والأيقونة</button>
@@ -1581,7 +1582,7 @@
       </div>
       <div class="grid-2">
         <div><label for="cat-type" class="field-label">النوع الافتراضي</label><select id="cat-type"><option value="essential">أساسي</option><option value="luxury">كماليات</option></select></div>
-        <div><label for="cat-color" class="field-label">اللون</label><input id="cat-color" type="color" value="#10b981" style="height:40px;padding:3px" /></div>
+        <div><label for="cat-color" class="field-label">اللون</label><input id="cat-color" type="color" value="#4a907d" style="height:40px;padding:3px" /></div>
       </div>
       <div>
         <label for="cat-budget" class="field-label">الميزانية الشهرية (د.ع)</label>
@@ -1643,7 +1644,7 @@
             <button type="button" onclick="document.getElementById('goal-deadline').value=''" class="btn-ghost" title="مسح التاريخ" style="padding:6px 8px">✕</button>
           </div>
         </div>
-        <div><label for="goal-color" class="field-label">اللون</label><input id="goal-color" type="color" value="#0f766e" style="height:40px;padding:3px" /></div>
+        <div><label for="goal-color" class="field-label">اللون</label><input id="goal-color" type="color" value="#3f7d72" style="height:40px;padding:3px" /></div>
       </div>
       <div class="row" style="justify-content:flex-end">
         <button type="button" onclick="closeDialog('goal-modal')" class="btn btn-outline">إلغاء</button>
@@ -1870,7 +1871,7 @@
             <p class="muted">يتطبق فوراً على كل الأزرار والخلفيات</p>
           </div>
         </div>
-        <input type="color" data-custom-color oninput="setCustomAccentColor(this.value)" value="#0f766e" style="width:48px;height:36px;padding:2px;cursor:pointer" title="لون مخصص" />
+        <input type="color" data-custom-color oninput="setCustomAccentColor(this.value)" value="#3f7d72" style="width:48px;height:36px;padding:2px;cursor:pointer" title="لون مخصص" />
       </div>
       <div class="between">
         <button type="button" onclick="resetColorTheme()" class="btn btn-outline">↺ افتراضي</button>
@@ -1962,7 +1963,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.0</strong>
+          <strong id="net-modal-version" class="tabular">v4.1</strong>
         </div>
         <div class="between">
           <span class="muted">آخر فحص للتحديثات</span>
