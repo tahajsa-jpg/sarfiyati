@@ -187,7 +187,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.1";
+    const APP_VERSION = "4.2";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -267,11 +267,14 @@
       }
       if (manual) showToast("جاري فحص التحديثات... 🔄");
       try {
-        if (swRegistration) {
+        if (swRegistration && !isNativeAndroidApp()) {
           swRegistration.update().catch(() => {});
           if (swRegistration.waiting) waitingSwWorker = swRegistration.waiting;
         }
-        const resp = await fetch("./version.json?t=" + Date.now(), { cache: "no-store" });
+        const verUrl = isNativeAndroidApp()
+          ? "https://tahajsa-jpg.github.io/sarfiyati/version.json?t=" + Date.now()
+          : "./version.json?t=" + Date.now();
+        const resp = await fetch(verUrl, { cache: "no-store" });
         const nowStr = new Date().toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit" });
         if (lc) lc.textContent = "اليوم " + nowStr;
         if (resp.ok) {
@@ -283,7 +286,7 @@
             return;
           }
         }
-        if (waitingSwWorker) {
+        if (waitingSwWorker && !isNativeAndroidApp()) {
           showUpdateAvailableUI(remoteUpdateInfo);
           if (manual) showToast("يوجد تحديث جاهز للتطبيق ⚡");
         } else if (manual) {
@@ -296,7 +299,7 @@
 
     async function ensureAppCacheWarm() {
       try {
-        if (!("caches" in window) || !location.protocol.startsWith("http")) return;
+        if (isNativeAndroidApp() || !("caches" in window) || !location.protocol.startsWith("http")) return;
         const targetCacheName = "sarfiyati-offline-v" + APP_VERSION;
         const cache = await caches.open(targetCacheName);
         const coreAssets = ["./", "./index.html", "./app.js"];
@@ -314,6 +317,15 @@
     }
 
     async function applyPendingUpdate() {
+      if (isNativeAndroidApp()) {
+        showToast("جاري فتح تحميل التحديث الجديد للتطبيق... 📲");
+        if (window.SarfiyatiNative && typeof window.SarfiyatiNative.openExternalUrl === "function") {
+          window.SarfiyatiNative.openExternalUrl(APK_DOWNLOAD_URL);
+        } else {
+          window.open(APK_DOWNLOAD_URL, "_blank");
+        }
+        return;
+      }
       showToast("جاري تحديث التطبيق بدون المساس ببياناتك... ⚡");
       try {
         if (waitingSwWorker) {
@@ -399,7 +411,7 @@
           if (appleLink) appleLink.href = pngUrl;
         } catch (e) {}
 
-        if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+        if (!isNativeAndroidApp() && "serviceWorker" in navigator && location.protocol.startsWith("http")) {
           navigator.serviceWorker.addEventListener("controllerchange", () => {
             if (swReloading) return;
             swReloading = true;
@@ -573,6 +585,9 @@
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       const metaColor = isDark ? tokens.surface : tokens.primary;
       if (themeMeta) themeMeta.setAttribute("content", metaColor);
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.setStatusBarColor === "function") {
+        try { window.SarfiyatiNative.setStatusBarColor(metaColor, !!isDark); } catch (e) {}
+      }
       try {
         const prevRaw = localStorage.getItem("sarfiyati_v4_theme_vars");
         const cacheObj = prevRaw ? JSON.parse(prevRaw) : {};
@@ -758,13 +773,397 @@
       } catch (e) {}
     }
 
+    // =========================================================================
+    // SAFE VAULT ENGINE (Persistent Storage + IndexedDB Mirror + Native APK Vault + External File Sync)
+    // =========================================================================
+    const APK_DOWNLOAD_URL = "https://github.com/tahajsa-jpg/sarfiyati/releases/latest/download/sarfiyati.apk";
+    const VAULT_META_KEY = "sarfiyati_v4_vault_meta";
+    const VAULT_DB_NAME = "sarfiyati_vault_db";
+    const VAULT_STORE = "snapshots";
+    let vaultPersistenceGranted = null;
+    let vaultIndexedDbOk = false;
+    let vaultLinkedHandle = null;
+    let vaultBackupBannerDismissed = false;
+    let vaultLinkedWriteTimer = null;
+
+    function isNativeAndroidApp() {
+      return !!(window.SarfiyatiNative && typeof window.SarfiyatiNative.isNativeApp === "function" && window.SarfiyatiNative.isNativeApp());
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          const idx = res.indexOf(",");
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(reader.error || new Error("read"));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function saveBlobToDevice(blob, filename) {
+      const mime = blob.type || "application/octet-stream";
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.exportToDownloads === "function") {
+        const b64 = await blobToBase64(blob);
+        const ok = window.SarfiyatiNative.exportToDownloads(filename, mime, b64);
+        if (ok) return true;
+      }
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1200);
+      return true;
+    }
+
+    async function shareBlobOrFallback(blob, filename, title, text) {
+      const mime = blob.type || "application/octet-stream";
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.shareFile === "function") {
+        const b64 = await blobToBase64(blob);
+        const ok = window.SarfiyatiNative.shareFile(filename, mime, b64, title || filename);
+        if (ok) return true;
+      }
+      try {
+        const file = new File([blob], filename, { type: mime });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: title || filename, text: text || "" });
+          return true;
+        }
+      } catch (e) {
+        if (e && e.name === "AbortError") return true;
+      }
+      await saveBlobToDevice(blob, filename);
+      return false;
+    }
+
+    function openVaultDb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("no-idb"));
+        const req = indexedDB.open(VAULT_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(VAULT_STORE)) db.createObjectStore(VAULT_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbSet(key, val) {
+      const db = await openVaultDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(VAULT_STORE, "readwrite");
+        tx.objectStore(VAULT_STORE).put(val, key);
+        tx.oncomplete = () => { db.close(); resolve(true); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      });
+    }
+
+    async function idbGet(key) {
+      const db = await openVaultDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(VAULT_STORE, "readonly");
+        const req = tx.objectStore(VAULT_STORE).get(key);
+        req.onsuccess = () => { db.close(); resolve(req.result); };
+        req.onerror = () => { db.close(); reject(req.error); };
+      });
+    }
+
+    function countStateActivity(data) {
+      if (!data || typeof data !== "object") return 0;
+      let txCount = 0;
+      if (data.months && typeof data.months === "object") {
+        for (const mk of Object.keys(data.months)) {
+          const m = data.months[mk];
+          if (m && Array.isArray(m.transactions)) txCount += m.transactions.length;
+          if (m && (m.salary || m.incentive || m.extra)) txCount += 1;
+        }
+      }
+      const goals = Array.isArray(data.goals) ? data.goals.length : 0;
+      const debts = Array.isArray(data.debts) ? data.debts.length : 0;
+      return txCount + goals + debts;
+    }
+
+    function loadVaultMeta() {
+      try {
+        const raw = localStorage.getItem(VAULT_META_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { lastExternalBackupAt: 0, lastExternalType: "", unsavedChanges: 0, linkedFileName: "" };
+    }
+
+    function saveVaultMeta(meta) {
+      try { localStorage.setItem(VAULT_META_KEY, JSON.stringify(meta)); } catch (e) {}
+    }
+
+    function recordExternalBackup(kind) {
+      const meta = loadVaultMeta();
+      meta.lastExternalBackupAt = Date.now();
+      meta.lastExternalType = kind || "JSON";
+      meta.unsavedChanges = 0;
+      saveVaultMeta(meta);
+      vaultBackupBannerDismissed = false;
+      updateBackupReminderBanner();
+      renderVaultStatusUI();
+    }
+
+    async function mirrorStateToIndexedDB(jsonStr) {
+      try {
+        const payload = {
+          json: jsonStr,
+          savedAt: Date.now(),
+          pinHash: localStorage.getItem(PIN_KEY) || ""
+        };
+        await idbSet("latest", payload);
+        vaultIndexedDbOk = true;
+      } catch (e) {}
+    }
+
+    async function writeToLinkedVaultFile(silent) {
+      if (!vaultLinkedHandle) return false;
+      try {
+        if (typeof vaultLinkedHandle.queryPermission === "function") {
+          let perm = await vaultLinkedHandle.queryPermission({ mode: "readwrite" });
+          if (perm !== "granted" && !silent && typeof vaultLinkedHandle.requestPermission === "function") {
+            perm = await vaultLinkedHandle.requestPermission({ mode: "readwrite" });
+          }
+          if (perm !== "granted") return false;
+        }
+        const writable = await vaultLinkedHandle.createWritable();
+        await writable.write(JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2));
+        await writable.close();
+        recordExternalBackup("ملف خزنة تلقائي");
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function linkExternalVaultFile() {
+      if (typeof window.showSaveFilePicker !== "function") {
+        showToast("المتصفح الحالي لا يدعم الربط المباشر — استخدم «حفظ نسخة سريعة بالجهاز» 💾");
+        return;
+      }
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: "sarfiyati-safe-vault.json",
+          types: [{ description: "Sarfiyati Safe Vault (JSON)", accept: { "application/json": [".json"] } }]
+        });
+        vaultLinkedHandle = handle;
+        const meta = loadVaultMeta();
+        meta.linkedFileName = handle.name || "sarfiyati-safe-vault.json";
+        saveVaultMeta(meta);
+        try { await idbSet("vault_file_handle", handle); } catch (e) {}
+        const ok = await writeToLinkedVaultFile(false);
+        if (ok) showToast(`تم ربط ملف الخزنة التلقائي (${meta.linkedFileName}) بنجاح 📂`);
+        renderVaultStatusUI();
+      } catch (e) {
+        if (!e || e.name !== "AbortError") showToast("تعذّر ربط الملف — يمكنك استخدام الحفظ السريع بالجهاز");
+      }
+    }
+
+    async function syncLinkedVaultNow() {
+      const ok = await writeToLinkedVaultFile(false);
+      if (ok) showToast("تمت مزامنة ملف الخزنة بنجاح 🔄");
+      else showToast("اضغط «ربط ملف خزنة تلقائي» لإعادة منح الإذن للملف");
+    }
+
+    async function quickVaultSaveToDevice() {
+      const filename = `sarfiyati-vault-${new Date().toISOString().slice(0, 10)}.json`;
+      const blob = new Blob([JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json;charset=utf-8" });
+      await saveBlobToDevice(blob, filename);
+      recordExternalBackup("نسخة سريعة");
+      showToast("تم حفظ نسخة الخزنة على ذاكرة جهازك (خارج المتصفح) 🛡️");
+    }
+
+    function dismissBackupBanner() {
+      vaultBackupBannerDismissed = true;
+      const b = document.getElementById("backup-reminder-banner");
+      if (b) b.classList.add("hidden");
+    }
+
+    function updateBackupReminderBanner() {
+      const b = document.getElementById("backup-reminder-banner");
+      if (!b) return;
+      if (vaultBackupBannerDismissed || isNativeAndroidApp() || appMode === "spouse") {
+        b.classList.add("hidden");
+        return;
+      }
+      const meta = loadVaultMeta();
+      const activity = countStateActivity(state);
+      if (activity === 0) {
+        b.classList.add("hidden");
+        return;
+      }
+      const daysSince = meta.lastExternalBackupAt ? (Date.now() - meta.lastExternalBackupAt) / 86400000 : 999;
+      const shouldWarn = (meta.unsavedChanges >= 6) || (daysSince >= 7 && meta.unsavedChanges >= 1);
+      if (!shouldWarn) {
+        b.classList.add("hidden");
+        return;
+      }
+      const title = document.getElementById("backup-banner-title");
+      const desc = document.getElementById("backup-banner-desc");
+      if (title) title.textContent = `🛡️ لديك ${meta.unsavedChanges} تعديلات جديدة بدون نسخة خارج المتصفح`;
+      if (desc) desc.textContent = "لضمان عدم ضياع بياناتك حتى لو مسحت بيانات كروم، احفظ نسخة سريعة بذاكرة الجهاز أو نسخة مشفّرة على تليكرام/واتساب.";
+      b.classList.remove("hidden");
+    }
+
+    function renderVaultStatusUI() {
+      const envPill = document.getElementById("vault-env-pill");
+      const envDesc = document.getElementById("vault-env-desc");
+      const persistEl = document.getElementById("vault-persist-status");
+      const mirrorEl = document.getElementById("vault-mirror-status");
+      const lastEl = document.getElementById("vault-last-backup");
+      const linkBtn = document.getElementById("btn-link-vault-file");
+      const linkedRow = document.getElementById("vault-linked-row");
+      const linkedLbl = document.getElementById("vault-linked-label");
+      const apkBox = document.getElementById("vault-apk-box");
+      const meta = loadVaultMeta();
+
+      if (isNativeAndroidApp()) {
+        if (envPill) { envPill.textContent = "📱 تطبيق أندرويد مستقل ✓"; envPill.className = "pill pill-ok"; }
+        if (envDesc) envDesc.textContent = "التطبيق يعمل كبرنامج أندرويد مستقل تماماً عن كروم — مسح بيانات كروم أو سجل التصفح لا يمس بياناتك أبداً.";
+        if (persistEl) persistEl.textContent = "ذاكرة أندرويد الخاصة ✓";
+        if (mirrorEl) mirrorEl.textContent = "حفظ ثلاثي (ملف نظام + IDB) ✓";
+        if (apkBox) apkBox.classList.add("hidden");
+      } else {
+        if (envPill) { envPill.textContent = vaultPersistenceGranted ? "🛡️ تخزين دائم مفعّل" : "🌐 نسخة المتصفح (PWA)"; envPill.className = vaultPersistenceGranted ? "pill pill-ok" : "pill"; }
+        if (persistEl) persistEl.textContent = vaultPersistenceGranted === true ? "محمي ضد الحذف التلقائي ✓" : (vaultPersistenceGranted === false ? "قياسي (خذ نسخة خارجية)" : "جاري التفعيل...");
+        if (mirrorEl) mirrorEl.textContent = vaultIndexedDbOk ? "IndexedDB متزامن ✓" : "متاح وجاهز ✓";
+        if (apkBox) apkBox.classList.remove("hidden");
+      }
+
+      if (lastEl) {
+        if (meta.lastExternalBackupAt) {
+          const d = new Date(meta.lastExternalBackupAt);
+          const dateStr = d.toLocaleDateString("ar-IQ", { month: "short", day: "numeric" });
+          lastEl.textContent = meta.unsavedChanges > 0
+            ? `${dateStr} (+${meta.unsavedChanges} تعديل)`
+            : `${dateStr} (محدّث ✓)`;
+        } else {
+          lastEl.textContent = meta.unsavedChanges > 0 ? `لم تُحفظ (${meta.unsavedChanges} تعديل)` : "لم تُحفظ بعد";
+        }
+      }
+
+      if (linkBtn) linkBtn.classList.toggle("hidden", typeof window.showSaveFilePicker !== "function");
+      if (linkedRow && linkedLbl) {
+        if (vaultLinkedHandle && meta.linkedFileName) {
+          linkedLbl.textContent = `📂 مرتبط تلقائياً بالملف: ${meta.linkedFileName}`;
+          linkedRow.classList.remove("hidden");
+        } else {
+          linkedRow.classList.add("hidden");
+        }
+      }
+    }
+
+    async function initSafeVault() {
+      // 1. Request Persistent Storage so OS/browser won't auto-evict data
+      try {
+        if (navigator.storage && typeof navigator.storage.persisted === "function") {
+          let granted = await navigator.storage.persisted();
+          if (!granted && typeof navigator.storage.persist === "function") {
+            granted = await navigator.storage.persist();
+          }
+          vaultPersistenceGranted = !!granted;
+        }
+      } catch (e) { vaultPersistenceGranted = false; }
+
+      // 2. Auto-recover from IndexedDB mirror if localStorage was wiped
+      try {
+        const snap = await idbGet("latest");
+        vaultIndexedDbOk = true;
+        if (snap && snap.json) {
+          const localRaw = localStorage.getItem(STORAGE_KEY);
+          const idbParsed = normalizeData(JSON.parse(snap.json));
+          const localAct = countStateActivity(state);
+          const idbAct = countStateActivity(idbParsed);
+          if ((!localRaw && idbAct > 0) || (localAct === 0 && idbAct > 0)) {
+            state = idbParsed;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            if (snap.pinHash && !localStorage.getItem(PIN_KEY)) {
+              try { localStorage.setItem(PIN_KEY, snap.pinHash); } catch (e) {}
+            }
+            currentMonth = pickInitialMonth(state);
+            updateFastBootSnapshot();
+            renderAll();
+            showToast("🛡️ تمت استعادة بياناتك تلقائياً من الخزنة الاحتياطية!");
+          }
+        } else if (countStateActivity(state) > 0) {
+          await mirrorStateToIndexedDB(JSON.stringify(state));
+        }
+        // Restore previously linked external vault file handle if present
+        const savedHandle = await idbGet("vault_file_handle");
+        if (savedHandle) vaultLinkedHandle = savedHandle;
+      } catch (e) {}
+
+      // 3. Mirror current state into Android native private file if missing there
+      if (isNativeAndroidApp() && typeof window.SarfiyatiNative.saveVault === "function") {
+        try {
+          const nativeRaw = window.SarfiyatiNative.loadVault();
+          if (!nativeRaw && countStateActivity(state) > 0) {
+            window.SarfiyatiNative.saveVault(JSON.stringify(state));
+          }
+        } catch (e) {}
+      }
+
+      renderVaultStatusUI();
+      updateBackupReminderBanner();
+    }
+
     function loadState() {
-      try { const s = localStorage.getItem(STORAGE_KEY); if (s) return normalizeData(JSON.parse(s)); } catch (e) {}
+      let localData = null;
+      try {
+        const s = localStorage.getItem(STORAGE_KEY);
+        if (s) localData = normalizeData(JSON.parse(s));
+      } catch (e) {}
+
+      // Android APK native private vault recovery (100% isolated from Chrome)
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.loadVault === "function") {
+        try {
+          const nativeRaw = window.SarfiyatiNative.loadVault();
+          if (nativeRaw) {
+            const nativeData = normalizeData(JSON.parse(nativeRaw));
+            if (!localData || (countStateActivity(localData) === 0 && countStateActivity(nativeData) > 0)) {
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(nativeData)); } catch (e) {}
+              return nativeData;
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (localData) return localData;
       return normalizeData(ORIGINAL_BACKUP);
     }
-    function saveState() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+
+    function saveState(opts) {
+      const jsonStr = JSON.stringify(state);
+      try { localStorage.setItem(STORAGE_KEY, jsonStr); } catch (e) {}
       updateFastBootSnapshot();
+
+      // Layer 2: IndexedDB mirror
+      mirrorStateToIndexedDB(jsonStr);
+
+      // Layer 3: Android APK private file vault (outside Chrome completely)
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.saveVault === "function") {
+        try { window.SarfiyatiNative.saveVault(jsonStr); } catch (e) {}
+      }
+
+      // Layer 4: External linked file auto-sync (debounced)
+      if (vaultLinkedHandle) {
+        clearTimeout(vaultLinkedWriteTimer);
+        vaultLinkedWriteTimer = setTimeout(() => { writeToLinkedVaultFile(true); }, 1500);
+      }
+
+      // Track unsaved external changes for smart backup reminder
+      if (!opts || !opts.forceOverwriteVault) {
+        const meta = loadVaultMeta();
+        meta.unsavedChanges = (meta.unsavedChanges || 0) + 1;
+        saveVaultMeta(meta);
+        updateBackupReminderBanner();
+      }
     }
     function isMonthEmpty(m) { return !m || (!m.salary && !m.incentive && !m.extra && (!m.transactions || !m.transactions.length) && (!m.budgets || !Object.keys(m.budgets).length)); }
     function pickInitialMonth(data) {
@@ -2275,7 +2674,13 @@
       sheet.innerHTML = buildPrintableReportHtml(r, { includeTxTable: detail !== "summary" });
       if (isDialogOpen("print-preview-modal")) closeDialog("print-preview-modal");
       showToast("جاري فتح نافذة الطباعة الورقية... 🖨️");
-      setTimeout(() => { window.print(); }, 120);
+      setTimeout(() => {
+        if (window.SarfiyatiNative && typeof window.SarfiyatiNative.printCurrentPage === "function") {
+          window.SarfiyatiNative.printCurrentPage(r.title || "تقرير صرفياتي");
+        } else {
+          window.print();
+        }
+      }, 120);
     }
 
     function openPrintPreviewModal() {
@@ -2813,19 +3218,16 @@
       return canvas;
     }
 
-    function downloadReportChartPng() {
+    async function downloadReportChartPng() {
       try {
         const r = buildReportData(currentReportScope);
         const styleMode = document.getElementById("rep-chart-style")?.value || "both";
         const canvas = renderReportChartsCanvas(r, styleMode);
         const base = sanitizeReportFilename(document.getElementById("rep-save-filename")?.value, getDefaultReportBaseName());
         const filename = `${base}-chart.png`;
-        const a = document.createElement("a");
-        a.href = canvas.toDataURL("image/png");
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("blob");
+        await saveBlobToDevice(blob, filename);
         showToast("تم حفظ صورة المخطط البياني بنجاح 🖼️");
       } catch (e) {
         showToast("تعذّر حفظ صورة المخطط البياني");
@@ -3125,12 +3527,7 @@
       try {
         const fmt = document.getElementById("rep-save-format")?.value || "pdf";
         const art = await buildReportFileArtifact(fmt);
-        const url = URL.createObjectURL(art.blob), a = document.createElement("a");
-        a.href = url; a.download = art.filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        await saveBlobToDevice(art.blob, art.filename);
         showToast(`تم حفظ الملف (${art.filename}) في جهازك بنجاح 💾`);
       } catch (e) {
         showToast("تعذّر حفظ الملف — جرّب صيغة أخرى أو زر الطباعة");
@@ -3149,9 +3546,8 @@
       try {
         const fmt = document.getElementById("rep-save-format")?.value || "pdf";
         const art = await buildReportFileArtifact(fmt);
-        const file = new File([art.blob], art.filename, { type: art.mime });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: art.report.title });
+        const shared = await shareBlobOrFallback(art.blob, art.filename, art.report.title, art.report.title);
+        if (shared) {
           showToast(`تم فتح مشاركة الملف (${art.filename}) 📤`);
           return;
         }
@@ -3981,11 +4377,10 @@
       }
       copySpouseProposalCode();
     }
-    function downloadSpouseProposalFile() {
+    async function downloadSpouseProposalFile() {
       if (!state.spouseDrafts.length) return;
       const blob = new Blob([JSON.stringify(buildSpouseProposalObj(), null, 2)], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `sarfiyati-proposal-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
+      await saveBlobToDevice(blob, `sarfiyati-proposal-${new Date().toISOString().slice(0, 10)}.json`);
       showToast("تم حفظ ملف المقترحات");
     }
 
@@ -4010,15 +4405,16 @@
     async function exportCleanApp(targetRole, tryNativeShare) {
       const html = await buildCleanShareableHtml(targetRole);
       const filename = targetRole === "spouse" ? "sarfiyati-for-spouse.html" : "sarfiyati-clean-app.html";
-      const file = new File([html], filename, { type: "text/html;charset=utf-8" });
-      if (tryNativeShare && navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: state.branding.name || "تطبيق صرفياتي", text: targetRole === "spouse" ? "نسخة إضافة الصرفيات للموافقة" : "تطبيق مستقل لإدارة المصاريف بدون إنترنت" });
-          return;
-        } catch {}
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      if (tryNativeShare) {
+        const shared = await shareBlobOrFallback(
+          blob, filename,
+          state.branding.name || "تطبيق صرفياتي",
+          targetRole === "spouse" ? "نسخة إضافة الصرفيات للموافقة" : "تطبيق مستقل لإدارة المصاريف بدون إنترنت"
+        );
+        if (shared) return;
       }
-      const url = URL.createObjectURL(file), a = document.createElement("a");
-      a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+      await saveBlobToDevice(blob, filename);
       showToast(targetRole === "spouse" ? "تم تنزيل نسخة الزوجة النظيفة (بدون بياناتك الخاصة)" : "تم تنزيل نسخة نظيفة فارغة للمشاركة");
     }
 
@@ -4029,6 +4425,7 @@
       document.getElementById("set-micro-limit").value = state.settings.microLimit;
       document.getElementById("set-lux-limit").value = state.settings.luxuryLimitPct;
       updatePinUI();
+      renderVaultStatusUI();
       renderBrandingEditor();
       const keys = Object.keys(state.months).sort().reverse(), box = document.getElementById("months-table");
       box.innerHTML = keys.length ? keys.map(mk => {
@@ -4041,18 +4438,17 @@
       state.settings.luxuryLimitPct = Math.min(100, Math.max(1, Number(document.getElementById("set-lux-limit").value) || 25));
       saveState(); renderAll(); showToast("تم حفظ الإعدادات");
     }
-    function exportJSON() {
+    async function exportJSON() {
       const blob = new Blob([JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `sarfiyati-v3-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
-      showToast("تم تنزيل النسخة الاحتياطية JSON");
+      await saveBlobToDevice(blob, `sarfiyati-v4-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      recordExternalBackup("JSON");
+      showToast("تم حفظ النسخة الاحتياطية JSON في جهازك 💾");
     }
-    function exportCSV() {
+    async function exportCSV() {
       const m = getMonthRead(currentMonth), rows = [["التاريخ", "القسم", "النوع", "المبلغ (د.ع)", "الملاحظة"]];
       [...m.transactions].sort((a, b) => a.date.localeCompare(b.date)).forEach(t => rows.push([t.date, getCategory(t.category).name, t.type === "essential" ? "أساسي" : "كماليات", t.amount, (t.note || "").replace(/"/g, '""')]));
       const blob = new Blob(["\uFEFF" + rows.map(r => r.map(v => `"${v}"`).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `sarfiyati-${currentMonth}.csv`; a.click(); URL.revokeObjectURL(url);
+      await saveBlobToDevice(blob, `sarfiyati-${currentMonth}.csv`);
       showToast("تم تصدير جدول الشهر CSV");
     }
     function handleImportFile(e) {
@@ -4403,17 +4799,37 @@
       document.getElementById("crypto-mode").value = mode;
       document.getElementById("crypto-password").value = ""; document.getElementById("crypto-err").classList.add("hidden");
       const fw = document.getElementById("crypto-file-wrap"), fi = document.getElementById("crypto-file-input"); if (fi) fi.value = "";
+      const shareBtn = document.getElementById("crypto-share-btn");
       if (mode === "export") {
         pendingEncryptedEnvelope = null;
         document.getElementById("crypto-modal-title").textContent = "🔑 تصدير نسخة احتياطية مشفّرة";
-        document.getElementById("crypto-modal-desc").textContent = "أدخل كلمة مرور لتشفير ملف النسخة الاحتياطية.";
+        document.getElementById("crypto-modal-desc").textContent = "أدخل كلمة مرور لتشفير ملف النسخة (آمنة 100% للحفظ بالجهاز أو إرسالها لنفسك بتليكرام/واتساب).";
         document.getElementById("crypto-submit-btn").textContent = "تشفير وتنزيل"; fw.classList.add("hidden");
+        if (shareBtn) shareBtn.classList.remove("hidden");
       } else {
         document.getElementById("crypto-modal-title").textContent = "🔓 استيراد نسخة احتياطية مشفّرة";
         document.getElementById("crypto-modal-desc").textContent = fromPendingFile ? "أدخل كلمة المرور لفك التشفير." : "اختر الملف المشفّر وأدخل كلمة المرور.";
         document.getElementById("crypto-submit-btn").textContent = "فك التشفير والاستيراد"; fw.classList.toggle("hidden", !!fromPendingFile);
+        if (shareBtn) shareBtn.classList.add("hidden");
       }
       openDialog("crypto-modal");
+    }
+    async function submitCryptoShareAction() {
+      const password = document.getElementById("crypto-password").value, err = document.getElementById("crypto-err");
+      err.classList.add("hidden");
+      if (password.length < 4) { err.textContent = "كلمة المرور يجب أن تكون 4 أحرف على الأقل"; err.classList.remove("hidden"); return; }
+      try {
+        const env = await encryptBackupPayload({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, password);
+        const filename = `sarfiyati-encrypted-${new Date().toISOString().slice(0, 10)}.json`;
+        const blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json;charset=utf-8" });
+        await shareBlobOrFallback(blob, filename, "نسخة احتياطية مشفّرة — صرفياتي", "نسخة مشفّرة AES-256 لبيانات تطبيق صرفياتي");
+        recordExternalBackup("مشفّرة");
+        closeDialog("crypto-modal");
+        showToast("تم تجهيز النسخة المشفّرة للمشاركة والحفظ 🔐");
+      } catch {
+        err.textContent = "تعذّر التشفير أو المشاركة";
+        err.classList.remove("hidden");
+      }
     }
     async function submitCryptoAction(e) {
       e.preventDefault();
@@ -4423,10 +4839,11 @@
       if (mode === "export") {
         try {
           const env = await encryptBackupPayload({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, password);
+          const filename = `sarfiyati-encrypted-${new Date().toISOString().slice(0, 10)}.json`;
           const blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json;charset=utf-8" });
-          const url = URL.createObjectURL(blob), a = document.createElement("a");
-          a.href = url; a.download = `sarfiyati-encrypted-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
-          closeDialog("crypto-modal"); showToast("تم تنزيل النسخة المشفّرة 🔐");
+          await saveBlobToDevice(blob, filename);
+          recordExternalBackup("مشفّرة");
+          closeDialog("crypto-modal"); showToast("تم حفظ النسخة المشفّرة في جهازك 🔐");
         } catch { err.textContent = "تعذّر التشفير"; err.classList.remove("hidden"); }
         return;
       }
@@ -4444,7 +4861,7 @@
       state = normalizeData({ version: 3, settings: { microLimit: 25000, luxuryLimitPct: 25 }, categories: clone(ORIGINAL_BACKUP.categories), recurring: [], goals: [], debts: [], pendingApprovals: [], spouseDrafts: [], months: {} });
       try { localStorage.removeItem(PIN_KEY); } catch {}
       const now = new Date(); currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-      healthBannerDismissed = false; saveState(); closeDialog("wipe-modal"); updatePinUI(); renderAll();
+      healthBannerDismissed = false; saveState({ forceOverwriteVault: true }); closeDialog("wipe-modal"); updatePinUI(); renderAll();
       showToast("تم مسح جميع البيانات المحلية");
     }
 
@@ -4642,10 +5059,8 @@
       const includeData = !!document.getElementById("src-include-data")?.checked;
       const html = await buildEditableSourceHtml(includeData);
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url;
-      a.download = includeData ? `sarfiyati-source-with-data.html` : `sarfiyati-source-code.html`;
-      a.click(); URL.revokeObjectURL(url);
+      const filename = includeData ? `sarfiyati-source-with-data.html` : `sarfiyati-source-code.html`;
+      await saveBlobToDevice(blob, filename);
       showToast(includeData ? "تم تحميل كود البرنامج (مع بياناتك) 💻" : "تم تحميل كود البرنامج النظيف للتعديل 💻");
     }
     async function copySourceCode() {
@@ -4656,6 +5071,19 @@
     }
     function openCodeGuideModal() { openDialog("code-guide-modal"); }
 
+    window.__handleAndroidBack = function() {
+      const openModal = document.querySelector(".modal-overlay:not(.hidden)");
+      if (openModal && openModal.id) {
+        closeDialog(openModal.id);
+        return true;
+      }
+      if (typeof currentTab === "string" && currentTab !== "overview" && appMode !== "spouse") {
+        goBackTab();
+        return true;
+      }
+      return false;
+    };
+
     // Boot — zero-block first paint, then defer non-critical health scan & SW setup
     initPrivacyBlur();
     applyBranding();
@@ -4665,5 +5093,6 @@
     if (BOOT_MODE === "spouse") switchAppMode("spouse");
     else { switchTab("overview"); renderAll({ deferSecondary: true }); }
     if (getStoredPin()) lockAppNow();
+    initSafeVault();
     requestAnimationFrame(() => buildAppIconsAndManifest());
   

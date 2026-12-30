@@ -469,7 +469,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.1</span>
+            <span class="pill">v4.2</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -532,6 +532,19 @@
         <button onclick="fixAllHealthIssues()" class="btn btn-primary">⚡ إصلاح الكل</button>
         <button onclick="openHealthModal()" class="btn btn-outline">التفاصيل</button>
         <button onclick="dismissHealthBanner()" class="btn btn-outline">لاحقاً</button>
+      </div>
+    </div>
+
+    <!-- Safe Vault External Backup Reminder Banner -->
+    <div id="backup-reminder-banner" class="card banner-update hidden">
+      <div class="min-w-0">
+        <p id="backup-banner-title" style="font-weight:800;font-size:13px">🛡️ تذكير أمان بياناتك</p>
+        <p id="backup-banner-desc" class="muted" style="margin-top:2px">احفظ نسخة سريعة بذاكرة الجهاز أو مشفّرة على تليكرام/واتساب حتى ما تضيع بياناتك لو مسحت بيانات المتصفح.</p>
+      </div>
+      <div class="row wrap" style="gap:7px">
+        <button type="button" onclick="quickVaultSaveToDevice()" class="btn btn-primary">💾 حفظ سريع بالجهاز</button>
+        <button type="button" onclick="openCryptoModal('export')" class="btn btn-outline">🔐 مشفّرة</button>
+        <button type="button" onclick="dismissBackupBanner()" class="btn btn-outline">لاحقاً</button>
       </div>
     </div>
 
@@ -1034,10 +1047,58 @@
 
     <!-- TAB 7: SETTINGS & PRIVACY -->
     <section id="tab-settings" class="col hidden">
-      <div class="card col" style="border-color: var(--primary)">
+      <!-- Safe Vault & Anti-Clear Protection Card -->
+      <div id="settings-vault-card" class="card col" style="border-color: var(--primary)">
         <div class="between wrap">
           <div class="row">
-            <div class="icon-box" style="background: rgba(16,185,129,0.14); font-size:20px">🛡️</div>
+            <div class="icon-box" style="background: var(--primary-soft); font-size:20px">🏦</div>
+            <div>
+              <h2>الخزنة الدائمة — حماية ضد مسح بيانات المتصفح</h2>
+              <p id="vault-env-desc" class="muted">تخزين دائم + نسخة احتياطية مزدوجة (IndexedDB) + حفظ خارج كروم بضغطة واحدة.</p>
+            </div>
+          </div>
+          <span id="vault-env-pill" class="pill pill-ok">🛡️ محمي</span>
+        </div>
+
+        <div class="grid-3" style="margin-top:2px">
+          <div class="subcard col" style="gap:3px">
+            <span class="muted">التخزين الدائم</span>
+            <strong id="vault-persist-status" style="font-size:12.5px">جاري الفحص...</strong>
+          </div>
+          <div class="subcard col" style="gap:3px">
+            <span class="muted">الخزنة الاحتياطية المزدوجة</span>
+            <strong id="vault-mirror-status" style="font-size:12.5px">IndexedDB متزامن ✓</strong>
+          </div>
+          <div class="subcard col" style="gap:3px">
+            <span class="muted">آخر نسخة خارج المتصفح</span>
+            <strong id="vault-last-backup" style="font-size:12.5px">لم تُحفظ بعد</strong>
+          </div>
+        </div>
+
+        <div class="row wrap" style="gap:8px">
+          <button type="button" onclick="quickVaultSaveToDevice()" class="btn btn-primary">💾 حفظ نسخة سريعة بالجهاز</button>
+          <button type="button" onclick="openCryptoModal('export')" class="btn btn-outline">🔐 نسخة مشفّرة لتليكرام / واتساب</button>
+          <button type="button" id="btn-link-vault-file" onclick="linkExternalVaultFile()" class="btn btn-outline hidden">📂 ربط ملف خزنة تلقائي</button>
+        </div>
+
+        <div id="vault-linked-row" class="subcard between wrap hidden" style="gap:8px">
+          <span id="vault-linked-label" style="font-size:12px;font-weight:700;color:var(--success)">📂 مرتبط بملف خزنة تلقائي</span>
+          <button type="button" onclick="syncLinkedVaultNow()" class="btn btn-outline" style="padding:5px 10px;font-size:11.5px">🔄 مزامنة الملف الآن</button>
+        </div>
+
+        <div id="vault-apk-box" class="subcard between wrap" style="gap:10px;border-inline-start:4px solid var(--primary)">
+          <div class="min-w-0">
+            <p style="font-weight:800;font-size:12.5px">📱 تطبيق أندرويد مستقل 100% عن كروم (APK)</p>
+            <p class="muted">ينزل كتطبيق منفصل بذاكرة خاصة داخل النظام — حتى لو مسحت كروم بالكامل، بياناتك تبقى محفوظة وما تنمسح أبداً.</p>
+          </div>
+          <a id="btn-download-apk" href="https://github.com/tahajsa-jpg/sarfiyati/releases/latest/download/sarfiyati.apk" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;flex-shrink:0">⬇️ تحميل تطبيق الأندرويد (APK)</a>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="between wrap">
+          <div class="row">
+            <div class="icon-box" style="background: rgba(47,133,104,0.14); font-size:20px">🛡️</div>
             <div>
               <h2>خصوصية كاملة — تطبيق مستقل 100%</h2>
               <p class="muted">لا يوجد أي اتصال بـ Google أو أي سحابة أو سيرفر خارجي. بياناتك محفوظة في ذاكرة هذا الجهاز فقط.</p>
@@ -1811,7 +1872,11 @@
       <div id="crypto-file-wrap" class="hidden"><label for="crypto-file-input" class="field-label">اختر ملف النسخة المشفّرة</label><input id="crypto-file-input" type="file" accept=".json,.sarfiyati,application/json" /></div>
       <div><label for="crypto-password" class="field-label">كلمة المرور</label><input id="crypto-password" type="password" minlength="4" required placeholder="4 أحرف على الأقل" autocomplete="off" /></div>
       <p id="crypto-err" class="hidden" style="color:var(--error);font-size:12px;font-weight:700"></p>
-      <div class="row" style="justify-content:flex-end"><button type="button" onclick="closeDialog('crypto-modal')" class="btn btn-outline">إلغاء</button><button type="submit" id="crypto-submit-btn" class="btn btn-primary">تشفير وتنزيل</button></div>
+      <div class="row wrap" style="justify-content:flex-end;gap:8px">
+        <button type="button" onclick="closeDialog('crypto-modal')" class="btn btn-outline">إلغاء</button>
+        <button type="button" id="crypto-share-btn" onclick="submitCryptoShareAction()" class="btn btn-outline">📤 تشفير ومشاركة</button>
+        <button type="submit" id="crypto-submit-btn" class="btn btn-primary">تشفير وتنزيل</button>
+      </div>
     </form>
   </div></div>
 
@@ -1963,7 +2028,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.1</strong>
+          <strong id="net-modal-version" class="tabular">v4.2</strong>
         </div>
         <div class="between">
           <span class="muted">آخر فحص للتحديثات</span>

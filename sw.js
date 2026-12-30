@@ -1,4 +1,4 @@
-const CACHE_NAME = "sarfiyati-offline-v4.1";
+const CACHE_NAME = "sarfiyati-offline-v4.2";
 const ASSETS = [
   "./",
   "./index.html",
