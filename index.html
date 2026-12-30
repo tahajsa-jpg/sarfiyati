@@ -196,11 +196,11 @@
     }
     .bottom-nav-inner {
       width: 100%;
-      max-width: 1060px;
+      max-width: 720px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(8, minmax(0, 1fr));
-      gap: 2px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
     }
     .bottom-nav .tab-btn {
       min-width: 0;
@@ -210,22 +210,28 @@
       align-items: center;
       justify-content: center;
       gap: 2px;
-      padding: 5px 1px 4px;
-      border-radius: 10px;
+      padding: 6px 4px 5px;
+      border-radius: 12px;
       background: transparent;
       border: 1px solid transparent;
       color: var(--muted);
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 700;
       position: relative;
       transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
-    .bottom-nav .tab-btn .nav-ico { font-size: 17px; line-height: 1.15; }
+    .bottom-nav .tab-btn .nav-ico { font-size: 20px; line-height: 1.15; }
     .bottom-nav .tab-btn .nav-lbl { white-space: nowrap; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    @media (min-width: 480px) {
-      .bottom-nav .tab-btn { padding: 6px 4px 5px; font-size: 10.5px; border-radius: 12px; }
-      .bottom-nav .tab-btn .nav-ico { font-size: 19px; }
+    .more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .more-item {
+      display: flex; align-items: center; gap: 10px; padding: 12px 11px;
+      border-radius: 14px; background: var(--surface-alt); border: 1px solid var(--border);
+      text-align: right; color: var(--text); transition: border-color 0.15s, background 0.15s;
     }
+    .more-item:hover, .more-item.active { border-color: var(--primary); background: var(--primary-soft); }
+    .more-item .more-ico { font-size: 22px; flex-shrink: 0; line-height: 1; }
+    .more-item strong { display: block; font-size: 12.5px; color: var(--text); }
+    .more-item .muted { display: block; font-size: 10.5px; margin-top: 2px; }
     @media (max-width: 640px) {
       header.card { padding: 10px 12px; gap: 8px; }
       header.card .btn { padding: 6px 9px; font-size: 11.5px; }
@@ -1521,7 +1527,7 @@
     </section>
   </div>
 
-  <!-- Fixed Bottom Navigation Bar (Direct child of body so fixed positioning is never clipped) -->
+  <!-- Fixed Bottom Navigation Bar (5 Spacious Primary Tabs + More Sheet) -->
   <nav id="main-nav" class="bottom-nav" role="tablist" aria-label="التنقل الرئيسي">
     <div class="bottom-nav-inner">
       <button data-tab="overview" onclick="switchTab('overview')" class="tab-btn active">
@@ -1532,33 +1538,78 @@
         <span class="nav-ico">🧾</span>
         <span class="nav-lbl">العمليات</span>
       </button>
-      <button data-tab="budgets" onclick="switchTab('budgets')" class="tab-btn">
-        <span class="nav-ico">🎯</span>
-        <span class="nav-lbl">الميزانية</span>
-      </button>
       <button data-tab="reports" onclick="switchTab('reports')" class="tab-btn">
         <span class="nav-ico">📑</span>
         <span class="nav-lbl">التقارير</span>
-      </button>
-      <button data-tab="compare" onclick="switchTab('compare')" class="tab-btn">
-        <span class="nav-ico">📈</span>
-        <span class="nav-lbl">المقارنة</span>
       </button>
       <button data-tab="finance" onclick="switchTab('finance')" class="tab-btn">
         <span class="nav-ico">💰</span>
         <span class="nav-lbl">التوفير</span>
       </button>
-      <button data-tab="share" onclick="switchTab('share')" class="tab-btn">
-        <span class="nav-ico">👥</span>
-        <span class="nav-lbl">المشاركة</span>
+      <button data-tab="more" onclick="openMoreMenu()" class="tab-btn">
+        <span class="nav-ico">☰</span>
+        <span class="nav-lbl">المزيد</span>
         <span id="tab-pending-badge" class="nav-badge badge-warn hidden"></span>
-      </button>
-      <button data-tab="settings" onclick="switchTab('settings')" class="tab-btn">
-        <span class="nav-ico">⚙️</span>
-        <span class="nav-lbl">الإعدادات</span>
       </button>
     </div>
   </nav>
+
+  <!-- More Navigation Bottom Sheet -->
+  <div id="more-menu-modal" class="modal-overlay hidden" style="display:none;align-items:flex-end;padding:12px 12px calc(14px + env(safe-area-inset-bottom, 0px))" role="dialog" aria-modal="true" onclick="if(event.target===this)closeDialog('more-menu-modal')"><div class="modal-panel" style="width:min(96vw,480px);border-radius:20px">
+    <div class="dialog-body" style="gap:10px">
+      <div class="between">
+        <h3>☰ المزيد من الأقسام</h3>
+        <button type="button" onclick="closeDialog('more-menu-modal')" class="btn-ghost">✕</button>
+      </div>
+      <div class="more-grid">
+        <button type="button" data-more-tab="budgets" onclick="openMoreTarget('budgets')" class="more-item">
+          <span class="more-ico">🎯</span>
+          <div class="min-w-0">
+            <strong>الميزانية والأقسام</strong>
+            <span class="muted">تحديد سقوف الصرف</span>
+          </div>
+        </button>
+        <button type="button" data-more-tab="compare" onclick="openMoreTarget('compare')" class="more-item">
+          <span class="more-ico">📈</span>
+          <div class="min-w-0">
+            <strong>مقارنة شهرين</strong>
+            <span class="muted">الفرق بين الأشهر</span>
+          </div>
+        </button>
+        <button type="button" data-more-tab="share" onclick="openMoreTarget('share')" class="more-item">
+          <span class="more-ico">👥</span>
+          <div class="min-w-0">
+            <div class="row" style="gap:5px">
+              <strong>المشاركة والموافقات</strong>
+              <span id="more-pending-pill" class="pill pill-warn hidden" style="font-size:10px;padding:1px 6px"></span>
+            </div>
+            <span class="muted">العائلة وموافقة الصرف</span>
+          </div>
+        </button>
+        <button type="button" data-more-tab="settings" onclick="openMoreTarget('settings')" class="more-item">
+          <span class="more-ico">⚙️</span>
+          <div class="min-w-0">
+            <strong>الإعدادات والخزنة</strong>
+            <span class="muted">النسخ، القفل، الألوان</span>
+          </div>
+        </button>
+        <button type="button" onclick="closeDialog('more-menu-modal'); openInvestModal();" class="more-item">
+          <span class="more-ico">💎</span>
+          <div class="min-w-0">
+            <strong>فرص الاستثمار</strong>
+            <span class="muted">استثمارات مدرّة للدخل</span>
+          </div>
+        </button>
+        <button type="button" onclick="closeDialog('more-menu-modal'); openThemeModal();" class="more-item">
+          <span class="more-ico">🎨</span>
+          <div class="min-w-0">
+            <strong>الألوان والمظهر</strong>
+            <span class="muted">نهاري / ليلي / ثيمات</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div></div>
 
   <div id="toast" class="hidden"></div>
 

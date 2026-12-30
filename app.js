@@ -1267,6 +1267,18 @@
       if (target && target !== currentTab) switchTab(target, { skipHistory: true, fromPop: true });
     });
 
+    const MORE_TABS = ["budgets", "compare", "share", "settings"];
+    function openMoreMenu() {
+      document.querySelectorAll("[data-more-tab]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.moreTab === currentTab);
+      });
+      openDialog("more-menu-modal");
+    }
+    function openMoreTarget(tab) {
+      closeDialog("more-menu-modal");
+      switchTab(tab);
+    }
+
     function switchTab(tab, opts) {
       const o = opts || {};
       if (!o.skipHistory && currentTab && currentTab !== tab) {
@@ -1279,10 +1291,12 @@
         const el = document.getElementById("tab-" + t);
         if (el) el.classList.toggle("hidden", t !== tab);
       });
+      const activeNavKey = MORE_TABS.includes(tab) ? "more" : tab;
       document.querySelectorAll(".tab-btn").forEach(b => {
-        const isAct = b.dataset.tab === tab;
-        b.classList.toggle("active", isAct);
-        if (isAct && b.scrollIntoView) { try { b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" }); } catch {} }
+        b.classList.toggle("active", b.dataset.tab === activeNavKey);
+      });
+      document.querySelectorAll("[data-more-tab]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.moreTab === tab);
       });
       updateBackButtonUI();
       renderCurrentTab();
@@ -1339,8 +1353,9 @@
 
       const pending = countPendingItems();
       const pBadge = document.getElementById("tab-pending-badge");
-      pBadge.textContent = String(pending);
-      pBadge.classList.toggle("hidden", pending === 0);
+      if (pBadge) { pBadge.textContent = String(pending); pBadge.classList.toggle("hidden", pending === 0); }
+      const mPill = document.getElementById("more-pending-pill");
+      if (mPill) { mPill.textContent = String(pending); mPill.classList.toggle("hidden", pending === 0); }
       document.getElementById("sub-pending-cnt").textContent = pending ? `(${pending})` : "";
 
       renderCurrentTab();
