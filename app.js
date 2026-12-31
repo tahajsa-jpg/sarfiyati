@@ -53,7 +53,7 @@
       iconType: "preset",
       preset: "wallet",
       emoji: "💰",
-      color: "#0f766e",
+      color: "#3f7d72",
       customImage: ""
     }/*__BRAND_END__*/;
 
@@ -188,7 +188,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.8";
+    const APP_VERSION = "4.9";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -361,19 +361,27 @@
           setTimeout(() => { if (!swReloading) location.reload(); }, 1200);
           return;
         }
+        if (swRegistration) {
+          await swRegistration.update().catch(() => {});
+          if (swRegistration.waiting) {
+            swRegistration.waiting.postMessage({ type: "SKIP_WAITING" });
+            setTimeout(() => { if (!swReloading) location.reload(); }, 1200);
+            return;
+          }
+        }
         if ("caches" in window && location.protocol.startsWith("http")) {
-          const targetCacheName = "sarfiyati-offline-v" + APP_VERSION;
+          const targetCacheName = "sarfiyati-offline-v" + (remoteUpdateInfo?.version || APP_VERSION);
           const cache = await caches.open(targetCacheName);
           const coreAssets = ["./", "./index.html", "./app.js"];
           await Promise.all(coreAssets.map(async (asset) => {
             try {
               const resp = await fetch(asset, { cache: "no-store" });
-              if (resp && resp.ok) await cache.put(asset, resp);
+              if (resp && resp.ok) {
+                await cache.put(asset, resp.clone());
+                if (asset === "./index.html") await cache.put("./", resp.clone());
+              }
             } catch (e) {}
           }));
-          if (swRegistration) await swRegistration.update().catch(() => {});
-          const keys = await caches.keys();
-          await Promise.all(keys.filter(k => k !== targetCacheName).map(k => caches.delete(k)));
         }
       } catch (e) {}
       location.reload();
@@ -501,7 +509,24 @@
       if (Math.abs(num) >= 1000) return Math.round(num / 1000) + "ألف";
       return String(num);
     }
-    function formatMonthLabel(mk) { const [y, m] = mk.split("-").map(Number); return `${ARABIC_MONTHS[(m || 1) - 1]} ${y}`; }
+    const ARABIC_MONTHS_SHORT = ["كانون 2", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين 1", "تشرين 2", "كانون 1"];
+    function isValidMonthKey(mk) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(mk || "").trim()); }
+    function isValidDateISO(s) {
+      const m = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(String(s || "").trim());
+      if (!m) return false;
+      const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+      const dt = new Date(y, mo - 1, d);
+      return dt.getFullYear() === y && (dt.getMonth() + 1) === mo && dt.getDate() === d;
+    }
+    function formatMonthLabel(mk) {
+      const [y, m] = String(mk || "").split("-").map(Number);
+      return `${ARABIC_MONTHS[(m >= 1 && m <= 12 ? m : 1) - 1]} ${y || new Date().getFullYear()}`;
+    }
+    function shortMonthLabel(mk) {
+      const [y, m] = String(mk || "").split("-").map(Number);
+      const name = ARABIC_MONTHS_SHORT[(m >= 1 && m <= 12 ? m : 1) - 1];
+      return name;
+    }
     function shiftMonthKey(mk, delta) {
       const [y, m] = mk.split("-").map(Number);
       const dt = new Date(y, m - 1 + delta, 1);
@@ -514,10 +539,55 @@
     function getLocalMonthKey(dt) {
       return getLocalDateISO(dt).slice(0, 7);
     }
-    function showToast(msg) {
+    async function copyTextToClipboard(text) {
+      const val = String(text ?? "");
+      if (window.SarfiyatiNative && typeof window.SarfiyatiNative.copyText === "function") {
+        try { if (window.SarfiyatiNative.copyText(val)) return true; } catch (e) {}
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try { await navigator.clipboard.writeText(val); return true; } catch (e) {}
+      }
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = val;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return !!ok;
+      } catch (e) {
+        return false;
+      }
+    }
+    function showToast(msg, undoAction) {
       const el = document.getElementById("toast");
-      el.textContent = msg; el.classList.remove("hidden");
-      clearTimeout(window.__t); window.__t = setTimeout(() => el.classList.add("hidden"), 2800);
+      if (!el) return;
+      clearTimeout(window.__t);
+      if (typeof undoAction === "function") {
+        el.innerHTML = "";
+        const span = document.createElement("span");
+        span.textContent = msg;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "↩️ تراجع";
+        btn.style.cssText = "margin-inline-start:10px;padding:3px 9px;border-radius:8px;background:var(--primary);color:var(--primary-fg);font-size:11.5px;font-weight:800;cursor:pointer";
+        btn.onclick = () => {
+          clearTimeout(window.__t);
+          el.classList.add("hidden");
+          try { undoAction(); } catch (e) {}
+        };
+        el.appendChild(span);
+        el.appendChild(btn);
+        el.classList.remove("hidden");
+        window.__t = setTimeout(() => el.classList.add("hidden"), 5200);
+      } else {
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        window.__t = setTimeout(() => el.classList.add("hidden"), 2800);
+      }
     }
     function openDialog(id) {
       const el = document.getElementById(id); if (!el) return;
@@ -734,7 +804,12 @@
     }
 
     function normalizeData(raw) {
-      const data = clone(raw || {});
+      const data = clone(raw && typeof raw === "object" ? raw : {});
+      const safeNum = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, n) : fb; };
+      const safeId = (v, prefix) => {
+        const cleaned = String(v || "").replace(/[^A-Za-z0-9_\-:.]/g, "").trim();
+        return cleaned || genId(prefix);
+      };
       data.version = 3;
       data.branding = {
         name: String(data.branding?.name || DEFAULT_BRANDING.name),
@@ -745,43 +820,84 @@
         color: String(data.branding?.color || DEFAULT_BRANDING.color),
         customImage: String(data.branding?.customImage || DEFAULT_BRANDING.customImage || "")
       };
-      data.settings = { microLimit: Number(data.settings?.microLimit ?? 25000), luxuryLimitPct: Number(data.settings?.luxuryLimitPct ?? 25) };
-      data.categories = Array.isArray(data.categories) ? data.categories.map(c => ({
-        id: String(c.id || genId("cat")), name: String(c.name || "قسم"), icon: String(c.icon || "📌"),
-        color: String(c.color || "#10b981"), defaultType: c.defaultType === "luxury" ? "luxury" : "essential", budget: Math.max(0, Number(c.budget) || 0)
+      const rawMicro = Number(data.settings?.microLimit);
+      const rawLux = Number(data.settings?.luxuryLimitPct);
+      data.settings = {
+        microLimit: Number.isFinite(rawMicro) && rawMicro >= 0 ? Math.round(rawMicro) : 25000,
+        luxuryLimitPct: Number.isFinite(rawLux) && rawLux >= 1 ? Math.min(100, Math.round(rawLux)) : 25
+      };
+      const rawCats = Array.isArray(data.categories) && data.categories.length ? data.categories : clone(ORIGINAL_BACKUP.categories);
+      data.categories = rawCats.filter(c => c && typeof c === "object").map(c => ({
+        id: safeId(c.id, "cat"), name: String(c.name || "قسم"), icon: String(c.icon || "📌"),
+        color: /^#[a-f\d]{3,8}$/i.test(String(c.color || "")) ? String(c.color) : "#10b981",
+        defaultType: c.defaultType === "luxury" ? "luxury" : "essential", budget: safeNum(c.budget)
+      }));
+      if (!data.categories.length) data.categories = clone(ORIGINAL_BACKUP.categories);
+      const fallbackCatId = data.categories[0].id;
+      data.recurring = Array.isArray(data.recurring) ? data.recurring.filter(r => r && typeof r === "object").map(r => ({
+        id: safeId(r.id, "rec"),
+        title: String(r.title || "مصروف ثابت").trim() || "مصروف ثابت",
+        amount: safeNum(r.amount),
+        dayOfMonth: Math.min(31, Math.max(1, Math.round(safeNum(r.dayOfMonth, 1)) || 1)),
+        category: data.categories.some(c => c.id === r.category) ? String(r.category) : fallbackCatId
+      })).filter(r => r.amount > 0) : [];
+      data.goals = Array.isArray(data.goals) ? data.goals.filter(g => g && typeof g === "object").map(g => ({
+        id: safeId(g.id, "goal"), name: String(g.name || "هدف"), icon: String(g.icon || "🎯"),
+        color: /^#[a-f\d]{3,8}$/i.test(String(g.color || "")) ? String(g.color) : "#0f766e",
+        target: Math.max(1, safeNum(g.target, 100000) || 100000), saved: safeNum(g.saved),
+        deadline: isValidDateISO(g.deadline) ? String(g.deadline).trim() : "",
+        history: Array.isArray(g.history) ? g.history : []
       })) : [];
-      data.recurring = Array.isArray(data.recurring) ? data.recurring : [];
-      data.goals = Array.isArray(data.goals) ? data.goals.map(g => ({
-        id: String(g.id || genId("goal")), name: String(g.name || "هدف"), icon: String(g.icon || "🎯"), color: String(g.color || "#0f766e"),
-        target: Math.max(1, Number(g.target) || 100000), saved: Math.max(0, Number(g.saved) || 0),
-        deadline: String(g.deadline || ""), history: Array.isArray(g.history) ? g.history : []
-      })) : [];
-      data.debts = Array.isArray(data.debts) ? data.debts.map(d => ({
-        id: String(d.id || genId("debt")), name: String(d.name || "التزام"), direction: d.direction === "owed" ? "owed" : "owe",
-        total: Math.max(0, Number(d.total) || 0), paid: Math.max(0, Number(d.paid) || 0),
-        monthly: Math.max(0, Number(d.monthly) || 0), dueDay: Math.min(28, Math.max(1, Number(d.dueDay) || 1)),
-        note: String(d.note || ""), history: Array.isArray(d.history) ? d.history : []
-      })) : [];
-      data.pendingApprovals = Array.isArray(data.pendingApprovals) ? data.pendingApprovals : [];
-      data.spouseDrafts = Array.isArray(data.spouseDrafts) ? data.spouseDrafts : [];
-      const safeNum = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, n) : fb; };
+      data.debts = Array.isArray(data.debts) ? data.debts.filter(d => d && typeof d === "object").map(d => {
+        const total = safeNum(d.total);
+        const paid = Math.min(total, safeNum(d.paid));
+        return {
+          id: safeId(d.id, "debt"), name: String(d.name || "التزام"), direction: d.direction === "owed" ? "owed" : "owe",
+          total, paid,
+          monthly: safeNum(d.monthly), dueDay: Math.min(31, Math.max(1, Math.round(safeNum(d.dueDay, 1)) || 1)),
+          note: String(d.note || ""), history: Array.isArray(d.history) ? d.history : []
+        };
+      }) : [];
+      data.pendingApprovals = Array.isArray(data.pendingApprovals) ? data.pendingApprovals.filter(b => b && typeof b === "object" && Array.isArray(b.items)).map(b => ({
+        id: safeId(b.id, "req"),
+        senderName: String(b.senderName || "الزوجة"),
+        receivedAt: String(b.receivedAt || new Date().toISOString()),
+        items: b.items.filter(it => it && typeof it === "object").map(it => ({
+          itemId: safeId(it.itemId, "pit"),
+          amount: safeNum(it.amount),
+          category: String(it.category || fallbackCatId),
+          type: it.type === "luxury" ? "luxury" : "essential",
+          date: isValidDateISO(it.date) ? String(it.date).trim() : getLocalDateISO(),
+          note: String(it.note || ""),
+          status: ["pending", "approved", "rejected"].includes(it.status) ? it.status : "pending"
+        })).filter(it => it.amount > 0)
+      })).filter(b => b.items.length > 0) : [];
+      data.spouseDrafts = Array.isArray(data.spouseDrafts) ? data.spouseDrafts.filter(d => d && typeof d === "object").map(d => ({
+        id: safeId(d.id, "spd"),
+        amount: safeNum(d.amount),
+        category: data.categories.some(c => c.id === d.category) ? String(d.category) : fallbackCatId,
+        type: d.type === "luxury" ? "luxury" : "essential",
+        date: isValidDateISO(d.date) ? String(d.date).trim() : getLocalDateISO(),
+        note: String(d.note || "")
+      })).filter(d => d.amount > 0) : [];
       data.months = (data.months && typeof data.months === "object") ? data.months : {};
       for (const mk of Object.keys(data.months)) {
-        if (!/^\d{4}-\d{2}$/.test(mk)) { delete data.months[mk]; continue; }
+        if (!isValidMonthKey(mk)) { delete data.months[mk]; continue; }
         const m = data.months[mk] || {};
         data.months[mk] = {
           salary: safeNum(m.salary), incentive: safeNum(m.incentive), extra: safeNum(m.extra),
           budgets: (m.budgets && typeof m.budgets === "object") ? m.budgets : undefined,
-          transactions: Array.isArray(m.transactions) ? m.transactions.map(t => {
+          transactions: Array.isArray(m.transactions) ? m.transactions.filter(t => t && typeof t === "object").map(t => {
             const rawDate = String(t.date || "").trim();
-            const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : (mk + "-01");
+            const safeDate = isValidDateISO(rawDate) ? rawDate : (mk + "-01");
             return {
-              id: String(t.id || genId("tx")), amount: safeNum(t.amount),
-              category: String(t.category || (data.categories[0]?.id || "misc")),
+              id: safeId(t.id, "tx"), amount: safeNum(t.amount),
+              category: String(t.category || fallbackCatId),
               type: t.type === "luxury" ? "luxury" : "essential", date: safeDate,
               note: String(t.note || ""), createdAt: safeNum(t.createdAt, Date.now()) || Date.now(),
               ...(t.updatedAt ? { updatedAt: safeNum(t.updatedAt, Date.now()) } : {}),
-              ...(t.approvedFrom ? { approvedFrom: String(t.approvedFrom) } : {})
+              ...(t.approvedFrom ? { approvedFrom: String(t.approvedFrom) } : {}),
+              ...(t.recurringId ? { recurringId: safeId(t.recurringId, "rec") } : {})
             };
           }) : []
         };
@@ -1225,10 +1341,11 @@
     }
     function isMonthEmpty(m) { return !m || (!m.salary && !m.incentive && !m.extra && (!m.transactions || !m.transactions.length) && (!m.budgets || !Object.keys(m.budgets).length)); }
     function pickInitialMonth(data) {
-      if (data.months["2026-12"]) return "2026-12";
-      const nonEmpty = Object.keys(data.months).filter(k => !isMonthEmpty(data.months[k])).sort().reverse();
+      const nowMk = getLocalMonthKey();
+      if (data.months && data.months[nowMk] && !isMonthEmpty(data.months[nowMk])) return nowMk;
+      const nonEmpty = Object.keys(data.months || {}).filter(k => isValidMonthKey(k) && !isMonthEmpty(data.months[k])).sort().reverse();
       if (nonEmpty.length) return nonEmpty[0];
-      const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      return nowMk;
     }
     function getMonthRead(mk) { return state.months[mk] || { salary: 0, incentive: 0, extra: 0, transactions: [] }; }
     function ensureMonthWrite(mk) { if (!state.months[mk]) state.months[mk] = { salary: 0, incentive: 0, extra: 0, transactions: [] }; return state.months[mk]; }
@@ -1638,9 +1755,12 @@
         return;
       }
       const r = 68, cx = 92, cy = 92, C = 2 * Math.PI * r; let offset = 0;
+      const singleSlice = entries.length === 1;
       const slices = entries.map(([catId, amt]) => {
-        const cat = getCategory(catId), frac = amt / spent, dash = Math.max(2.5, frac * C - 2.2);
-        const s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${cat.color}" stroke-width="22" stroke-linecap="butt" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" style="cursor:pointer;transition:opacity 0.15s" onclick="filterCategoryAndGo('${catId}')"><title>${escapeHtml(cat.name)}: ${fmtIQD(amt)} (${Math.round(frac * 100)}%)</title></circle>`;
+        const cat = getCategory(catId), frac = amt / spent;
+        const dash = singleSlice ? C : Math.min(C, Math.max(2, frac * C - 1.8));
+        const remDash = Math.max(0, C - dash);
+        const s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${cat.color}" stroke-width="22" stroke-linecap="butt" stroke-dasharray="${dash.toFixed(2)} ${remDash.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" style="cursor:pointer;transition:opacity 0.15s" onclick="filterCategoryAndGo('${catId}')"><title>${escapeHtml(cat.name)}: ${fmtIQD(amt)} (${Math.round(frac * 100)}%)</title></circle>`;
         offset += frac * C; return s;
       }).join("");
       const topCat = getCategory(entries[0][0]);
@@ -1650,12 +1770,12 @@
         <circle cx="${cx}" cy="${cy}" r="50" fill="var(--surface)"/>
         <text x="${cx}" y="${cy - 8}" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="800" class="secret-num">${fmtShort(spent)}</text>
         <text x="${cx}" y="${cy + 9}" text-anchor="middle" fill="var(--muted)" font-size="11">إجمالي الصرف</text>
-        <text x="${cx}" y="${cy + 25}" text-anchor="middle" fill="var(--primary)" font-size="10.5" font-weight="700">${entries.length} أقسام • الأعلى ${topCat.icon}</text>
+        <text x="${cx}" y="${cy + 25}" text-anchor="middle" fill="var(--primary)" font-size="10.5" font-weight="700">${entries.length} أقسام • الأعلى ${escapeHtml(topCat.icon)}</text>
       </svg>`;
       legend.innerHTML = entries.map(([catId, amt]) => {
         const cat = getCategory(catId), pct = Math.round((amt / spent) * 100);
         return `<button onclick="filterCategoryAndGo('${catId}')" class="legend-btn" style="flex-direction:column;align-items:stretch;gap:4px">
-          <div class="between"><span class="row min-w-0" style="gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:${cat.color};flex-shrink:0"></span><span class="truncate">${cat.icon} ${escapeHtml(cat.name)}</span></span><span class="tabular secret-num" style="font-weight:700;flex-shrink:0">${fmtShort(amt)} <span class="muted">(${pct}%)</span></span></div>
+          <div class="between"><span class="row min-w-0" style="gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:${cat.color};flex-shrink:0"></span><span class="truncate">${escapeHtml(cat.icon)} ${escapeHtml(cat.name)}</span></span><span class="tabular secret-num" style="font-weight:700;flex-shrink:0">${fmtShort(amt)} <span class="muted">(${pct}%)</span></span></div>
           <div class="progress-track" style="height:4px"><div class="progress-fill" style="width:${pct}%;background:${cat.color}"></div></div>
         </button>`;
       }).join("");
@@ -1791,7 +1911,7 @@
         const m = getMonthRead(k);
         const inc = m.salary + m.incentive + m.extra;
         const sp = m.transactions.reduce((s, t) => s + t.amount, 0);
-        return { key: k, label: ARABIC_MONTHS[(Number(k.split("-")[1]) || 1) - 1].slice(0, 8), inc, sp, net: inc - sp };
+        return { key: k, label: shortMonthLabel(k), inc, sp, net: inc - sp };
       });
       const maxVal = Math.max(...items.map(x => Math.max(x.inc, x.sp)), 1);
       const w = Math.max(320, items.length * 76), h = 156, padT = 18, padB = 34, plotH = h - padT - padB;
@@ -1953,7 +2073,7 @@
         }
         monthSeries.push({
           key: mk,
-          label: ARABIC_MONTHS[(Number(mk.split("-")[1]) || 1) - 1].slice(0, 8),
+          label: shortMonthLabel(mk),
           income: mInc,
           spent: mSp
         });
@@ -2450,11 +2570,11 @@
 
       // 2. Match explicit numeric digits with optional الف / k / مليون multiplier
       if (!amount) {
-        const numRe = /(\d+(?:[.,]\d+)?)\s*(?:(مليون|ملايين|الف|الاف|ألف|آلاف|k|م)(?=\s|$|[.,،]))?/i;
+        const numRe = /(\d{1,3}(?:[,،]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:(مليون|ملايين|الف|الاف|ألف|آلاف|k|م)(?=\s|$|[.,،]))?/i;
         const m = norm.match(numRe);
         if (m) {
           let rawNum = m[1];
-          let n = /^\d{1,3}(?:,\d{3})+$/.test(rawNum) ? Number(rawNum.replace(/,/g, "")) : Number(rawNum.replace(/,/g, "."));
+          let n = /^\d{1,3}(?:[,،]\d{3})+$/.test(rawNum) ? Number(rawNum.replace(/[,،]/g, "")) : Number(rawNum.replace(/[,،]/g, "."));
           const unit = (m[2] || "").toLowerCase();
           if (unit === "مليون" || unit === "ملايين" || (unit === "م" && n > 0 && n < 100)) n *= 1000000;
           else if (unit === "الف" || unit === "الاف" || unit === "ألف" || unit === "آلاف" || unit === "k") n *= 1000;
@@ -2462,8 +2582,9 @@
             n *= 1000;
           }
           amount = Math.round(n);
-          const rawAscii = raw.replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)]).replace(/[۰-۹]/g, d => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)]);
-          rest = rawAscii.replace(new RegExp(rawNum.replace(".", "\\.") + "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|عراقي|k|م)(?=\\s|$|[.,،]))?", "i"), " ").replace(/\s+/g, " ").trim();
+          const rawAscii = normalizeDigits(raw);
+          const escNum = rawNum.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          rest = rawAscii.replace(new RegExp(escNum + "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|عراقي|k|م)(?=\\s|$|[.,،]))?", "i"), " ").replace(/\s+/g, " ").trim();
         }
       }
 
@@ -2836,7 +2957,8 @@
       }
       if (r.income > 0 && r.debtsOwe > 0) {
         const monthlyDebt = state.debts.filter(d => d.direction === "owe" && d.paid < d.total).reduce((s, d) => s + d.monthly, 0);
-        if (monthlyDebt > r.income * 0.35) score -= 8;
+        const avgMonthlyInc = r.income / Math.max(1, r.monthCount || 1);
+        if (monthlyDebt > avgMonthlyInc * 0.35) score -= 8;
       }
       score = r.income === 0 && r.spent === 0 ? 0 : Math.max(12, Math.min(100, Math.round(score)));
 
@@ -2912,13 +3034,14 @@
         }
       }
 
-      // Actionable AI Savings Plan
+      // Actionable AI Savings Plan (normalized per month when viewing multi-month scope)
+      const mCnt = Math.max(1, r.monthCount || 1);
       if (r.luxury > 0) {
-        const cutLux = Math.round(r.luxury * 0.2);
+        const cutLux = Math.round((r.luxury / mCnt) * 0.2);
         actions.push(`تقليص الكماليات بنسبة 20% فقط يوفّرلك <strong>${fmtIQD(cutLux)}</strong> شهرياً (<strong>${fmtIQD(cutLux * 12)}</strong> سنوياً).`);
       }
       if (microSum > 0) {
-        const cutMicro = Math.round(microSum * 0.3);
+        const cutMicro = Math.round((microSum / mCnt) * 0.3);
         actions.push(`تحديد سقف يومي للنثريات الصغيرة يوفّر 30% منها = <strong>${fmtIQD(cutMicro)}</strong> شهرياً.`);
       }
       if (overBudget.length) {
@@ -2926,8 +3049,8 @@
         actions.push(`الالتزام بسقف الميزانية في الأقسام المتجاوزة (${overBudget.map(x => escapeHtml(x.cat.name)).slice(0, 2).join("، ")}) يمنع تسرب <strong>${fmtIQD(overTotal)}</strong>.`);
       }
       if (r.remaining > 0) {
-        const investPart = Math.round(r.remaining * 0.5);
-        actions.push(`توجيه 50% من فائضك (<strong>${fmtIQD(investPart)}</strong>) شهرياً إلى أهداف التوفير أو استثمار مدرّ للدخل يبني لك أصولاً بقيمة <strong>${fmtIQD(Math.round(investPart * 12 * 1.05))}</strong> خلال سنة واحدة.`);
+        const investPart = Math.round((r.remaining / mCnt) * 0.5);
+        actions.push(`توجيه 50% من فائضك الشهري (<strong>${fmtIQD(investPart)}</strong>) إلى أهداف التوفير أو استثمار مدرّ للدخل يبني لك أصولاً بقيمة <strong>${fmtIQD(Math.round(investPart * 12 * 1.05))}</strong> خلال سنة واحدة.`);
       }
       if (r.debtsOwe > 0) {
         actions.push(`تخصيص أي دخل إضافي أو حوافز لتسريع سداد الديون المتبقية (<strong>${fmtIQD(r.debtsOwe)}</strong>) يرفع فائضك الشهري الدائم.`);
@@ -2984,17 +3107,22 @@
         const diag = buildSpendingFaults(r);
         ans = `🔍 <strong>تشخيص الخلل بالصرفيات (${escapeHtml(diag.badgeText)}):</strong><br>` + diag.items.slice(0, 4).map(it => `• <strong>${escapeHtml(it.title)}</strong> — ${escapeHtml(it.fix)}`).join("<br>");
       } else if (nq.includes("استثمار") || nq.includes("استثمر") || nq.includes("مشروع")) {
-        const emTarget = Math.round(r.essential * 3);
-        const ready = (r.goalsSaved + Math.max(0, r.remaining)) >= emTarget && r.remaining > 0;
+        const mCnt = Math.max(1, r.monthCount || 1);
+        const monthlyEss = r.essential / mCnt;
+        const monthlyRem = Math.max(0, r.remaining / mCnt);
+        const emTarget = Math.round(monthlyEss * 3);
+        const ready = (r.goalsSaved + monthlyRem) >= emTarget && r.remaining > 0;
         ans = ready
-          ? `💎 <strong>نعم، وضعك مناسب للبدء بالاستثمار!</strong> لديك فائض <strong>${fmtIQD(r.remaining)}</strong> ومدخرات <strong>${fmtIQD(r.goalsSaved)}</strong>. أنصح بتخصيص <strong>${fmtIQD(Math.round(r.remaining * 0.5))}</strong> شهرياً في فرص منخفضة أو متوسطة المخاطرة. <button type="button" onclick="openInvestModal()" class="btn-link">افتح نافذة الاستثمارات ←</button>`
-          : `🛡️ <strong>الأفضل تأمين احتياطي الطوارئ أولاً:</strong> احتياطي 3 أشهر من مصاريفك الأساسية يساوي <strong>${fmtIQD(emTarget)}</strong>. ابدأ بتحويل جزء من فائضك (${fmtIQD(Math.max(0, r.remaining))}) للادخار التدريجي (ذهب أو وديعة آمنة) بالتوازي مع بناء الطوارئ. <button type="button" onclick="openInvestModal()" class="btn-link">شاهد الفرص الآمنة ←</button>`;
+          ? `💎 <strong>نعم، وضعك مناسب للبدء بالاستثمار!</strong> لديك فائض شهري <strong>${fmtIQD(monthlyRem)}</strong> ومدخرات <strong>${fmtIQD(r.goalsSaved)}</strong>. أنصح بتخصيص <strong>${fmtIQD(Math.round(monthlyRem * 0.5))}</strong> شهرياً في فرص منخفضة أو متوسطة المخاطرة. <button type="button" onclick="openInvestModal()" class="btn-link">افتح نافذة الاستثمارات ←</button>`
+          : `🛡️ <strong>الأفضل تأمين احتياطي الطوارئ أولاً:</strong> احتياطي 3 أشهر من مصاريفك الأساسية يساوي <strong>${fmtIQD(emTarget)}</strong>. ابدأ بتحويل جزء من فائضك (${fmtIQD(monthlyRem)}) للادخار التدريجي (ذهب أو وديعة آمنة) بالتوازي مع بناء الطوارئ. <button type="button" onclick="openInvestModal()" class="btn-link">شاهد الفرص الآمنة ←</button>`;
       } else if (nq.includes("اوفر") || nq.includes("توفير") || nq.includes("ادخار") || nq.includes("20") || nq.includes("اقلل")) {
-        const target20 = Math.round(r.income * 0.2);
-        const gap = Math.max(0, target20 - r.remaining);
+        const mCnt = Math.max(1, r.monthCount || 1);
+        const target20 = Math.round((r.income / mCnt) * 0.2);
+        const monthlyRem = r.remaining / mCnt;
+        const gap = Math.max(0, Math.round(target20 - monthlyRem));
         ans = gap === 0
           ? `🏆 <strong>أنت بالفعل وفّرت ${r.saveRate}% (${fmtIQD(r.remaining)})!</strong> حافظ على نفس الانضباط وحوّل الفائض مباشرة لأهدافك قبل نهاية الشهر.`
-          : `🎯 للوصول إلى توفير 20% (<strong>${fmtIQD(target20)}</strong>) تحتاج تقليص صرفك بـ <strong>${fmtIQD(gap)}</strong> شهرياً:<br>• تقليل الكماليات (<strong>${fmtIQD(r.luxury)}</strong>) بنسبة 25% يوفّر <strong>${fmtIQD(Math.round(r.luxury * 0.25))}</strong>.<br>• تقليل النثريات الصغيرة (<strong>${fmtIQD(ai.microSum)}</strong>) بنسبة 30% يوفّر <strong>${fmtIQD(Math.round(ai.microSum * 0.3))}</strong>.`;
+          : `🎯 للوصول إلى توفير 20% (<strong>${fmtIQD(target20)}</strong>/شهر) تحتاج تقليص صرفك بـ <strong>${fmtIQD(gap)}</strong> شهرياً:<br>• تقليل الكماليات (<strong>${fmtIQD(r.luxury / mCnt)}</strong>/شهر) بنسبة 25% يوفّر <strong>${fmtIQD(Math.round((r.luxury / mCnt) * 0.25))}</strong>.<br>• تقليل النثريات الصغيرة (<strong>${fmtIQD(ai.microSum / mCnt)}</strong>/شهر) بنسبة 30% يوفّر <strong>${fmtIQD(Math.round((ai.microSum / mCnt) * 0.3))}</strong>.`;
       } else if (nq.includes("تجاوز") || nq.includes("ميزاني")) {
         ans = ai.overBudget.length
           ? `⚠️ <strong>الأقسام المتجاوزة لميزانيتها (${ai.overBudget.length}):</strong><br>` + ai.overBudget.map(x => `• ${x.cat.icon} <strong>${escapeHtml(x.cat.name)}</strong>: صرفت ${fmtIQD(x.spent)} مقابل ميزانية ${fmtIQD(x.budget)} (زيادة <strong>+${fmtIQD(x.spent - x.budget)}</strong>).`).join("<br>")
@@ -3035,12 +3163,9 @@
         ...r.catRows.map(x => `  * ${x.cat.name}: مصروف ${fmtIQD(x.spent)} (${x.pct}%) / ميزانية ${fmtIQD(x.budget)}`),
         `- إجمالي التوفير بالأهداف: ${fmtIQD(r.goalsSaved)} | الديون المتبقية عليّ: ${fmtIQD(r.debtsOwe)}`
       ].join("\n");
-      try {
-        await navigator.clipboard.writeText(prompt);
-        showToast("تم نسخ ملخص التقرير كبرومبت للذكاء الصناعي 📋");
-      } catch {
-        showToast("تعذّر النسخ التلقائي — يمكنك استخدام المحلل الذكي المحلي مباشرة");
-      }
+      const copied = await copyTextToClipboard(prompt);
+      if (copied) showToast("تم نسخ ملخص التقرير كبرومبت للذكاء الصناعي 📋");
+      else showToast("تعذّر النسخ التلقائي — يمكنك استخدام المحلل الذكي المحلي مباشرة");
     }
 
     function buildPrintableReportHtml(r, opts) {
@@ -3081,7 +3206,9 @@
           const barColor = x.budget > 0 && x.spent > x.budget ? "#dc2626" : "#0f766e";
           return `<td style="font-family:Consolas,monospace;color:${barColor};white-space:nowrap">${"█".repeat(blocks)}${"░".repeat(10 - blocks)} ${x.pct}%</td>`;
         })() : "";
-        return `<tr><td>${x.cat.icon} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td>${fmtIQD(x.budget)}</td><td><strong>${fmtIQD(x.spent)}</strong></td><td>${fmtIQD(x.rem)}</td><td>${x.pct}%</td>${barCell}</tr>`;
+        const budgetCell = x.budget > 0 ? fmtIQD(x.budget) : "—";
+        const remCell = x.budget > 0 ? fmtIQD(x.rem) : "—";
+        return `<tr><td>${escapeHtml(x.cat.icon)} ${escapeHtml(x.cat.name)}</td><td>${x.cat.defaultType === "essential" ? "أساسي" : "كماليات"}</td><td>${budgetCell}</td><td><strong>${fmtIQD(x.spent)}</strong></td><td>${remCell}</td><td>${x.pct}%</td>${barCell}</tr>`;
       }).join("");
       const catHeadExtra = (forExcel && includeCharts) ? "<th>المؤشر البياني</th>" : "";
       const catEmptyColspan = (forExcel && includeCharts) ? 7 : 6;
@@ -3781,7 +3908,7 @@
       ctx.fillStyle = "#ffffff";
       ctx.font = `bold 36px ${FONT}`;
       ctx.textAlign = "right";
-      ctx.fillText(stripHtmlToPlain(`${appName} - ${r.title}`), W - M - 26, y + 42);
+      ctx.fillText(truncateCanvasLabel(ctx, stripHtmlToPlain(`${appName} - ${r.title}`), INNER_W - 52), W - M - 26, y + 42);
       ctx.fillStyle = "#ccfbf1";
       ctx.font = `19px ${FONT}`;
       ctx.fillText(`تاريخ استخراج التقرير: ${stripHtmlToPlain(r.generatedAt)}`, W - M - 26, y + 86);
@@ -3875,7 +4002,6 @@
 
       // AI Analysis Box
       if (ai && ai.insights) {
-        y = drawSectionTitle(ctx, `تحليل الذكاء الصناعي وخطة التوفير (${ai.score}/100 - ${stripHtmlToPlain(ai.grade.label)})`, y);
         ctx.font = `17px ${FONT}`;
         const aiLines = [];
         wrapCanvasTextRtl(ctx, stripHtmlToPlain(ai.headline), INNER_W - 44).forEach(l => aiLines.push({ txt: l, bold: true, col: "#0f766e" }));
@@ -3886,7 +4012,8 @@
           wrapCanvasTextRtl(ctx, `${idx + 1}. ` + stripHtmlToPlain(act), INNER_W - 44).forEach(l => aiLines.push({ txt: l, bold: false, col: "#1e293b" }));
         });
         const boxH = 26 + aiLines.length * 28 + 14;
-        if (y + boxH > H - 90) { ({ ctx } = newPage()); y = 60; }
+        if (y + 54 + boxH > H - 90) { ({ ctx } = newPage()); y = 60; }
+        y = drawSectionTitle(ctx, `تحليل الذكاء الصناعي وخطة التوفير (${ai.score}/100 - ${stripHtmlToPlain(ai.grade.label)})`, y);
         ctx.fillStyle = "#f0fdfa";
         ctx.fillRect(M, y, INNER_W, boxH);
         ctx.strokeStyle = "#0f766e";
@@ -3925,9 +4052,9 @@
           y = drawTableRow(ctx, catCols, [
             x.cat.name,
             x.cat.defaultType === "essential" ? "أساسي" : "كماليات",
-            fmtIQD(x.budget),
+            x.budget > 0 ? fmtIQD(x.budget) : "-",
             fmtIQD(x.spent),
-            fmtIQD(x.rem),
+            x.budget > 0 ? fmtIQD(x.rem) : "-",
             `${x.pct}%`
           ], y, 40, idx % 2 === 1, x.budget > 0 && x.spent > x.budget ? { 3: "#dc2626", 4: "#dc2626" } : null);
         });
@@ -4215,7 +4342,7 @@
     // =========================================================================
     function renderTransactions() {
       const m = getMonthRead(currentMonth);
-      const q = normalizeDigits((document.getElementById("tx-search").value || "").trim()).toLowerCase();
+      const q = normalizeArabic(document.getElementById("tx-search").value || "");
       const fCat = document.getElementById("tx-filter-cat").value, fType = document.getElementById("tx-filter-type").value, sort = document.getElementById("tx-sort").value;
       const microLimit = state.settings.microLimit;
       const filtered = m.transactions.filter(t => {
@@ -4225,7 +4352,7 @@
         if (fType === "luxury" && t.type !== "luxury") return false;
         if (fType === "micro" && t.amount > microLimit) return false;
         if (fType === "mismatch" && t.type === cat.defaultType) return false;
-        if (q && !`${t.note} ${cat.name} ${t.amount} ${t.date} ${t.approvedFrom || ""}`.toLowerCase().includes(q)) return false;
+        if (q && !normalizeArabic(`${t.note} ${cat.name} ${t.amount} ${t.date} ${t.approvedFrom || ""}`).includes(q)) return false;
         return true;
       });
       filtered.sort((a, b) => sort === "date_desc" ? (b.date.localeCompare(a.date) || b.createdAt - a.createdAt) : sort === "date_asc" ? (a.date.localeCompare(b.date) || a.createdAt - b.createdAt) : sort === "amount_desc" ? b.amount - a.amount : a.amount - b.amount);
@@ -4352,12 +4479,12 @@
             </div>
             <div class="col" style="gap:4px">
               <div class="row" style="gap:8px;font-size:12px">
-                <span class="muted" style="width:92px;flex-shrink:0">${formatMonthLabel(mkA).split(" ")[0]}</span>
+                <span class="muted" style="width:92px;flex-shrink:0">${shortMonthLabel(mkA)} ${mkA.slice(0, 4)}</span>
                 <div class="progress-track" style="flex:1"><div class="progress-fill" style="width:${wA}%;background:var(--primary)"></div></div>
                 <strong class="tabular secret-num" style="width:88px;text-align:left">${fmtShort(r.valA)}</strong>
               </div>
               <div class="row" style="gap:8px;font-size:12px">
-                <span class="muted" style="width:92px;flex-shrink:0">${formatMonthLabel(mkB).split(" ")[0]}</span>
+                <span class="muted" style="width:92px;flex-shrink:0">${shortMonthLabel(mkB)} ${mkB.slice(0, 4)}</span>
                 <div class="progress-track" style="flex:1"><div class="progress-fill" style="width:${wB}%;background:var(--gold)"></div></div>
                 <strong class="tabular secret-num" style="width:88px;text-align:left">${fmtShort(r.valB)}</strong>
               </div>
@@ -4395,18 +4522,29 @@
         const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
         const rem = Math.max(0, g.target - g.saved);
         let monthlyHint = "";
-        if (g.deadline && rem > 0) {
-          const monthsLeft = Math.max(1, Math.ceil((new Date(g.deadline) - new Date()) / (1000 * 60 * 60 * 24 * 30)));
-          monthlyHint = `المطلوب شهرياً: ${fmtShort(rem / monthsLeft)} (${monthsLeft} شهر)`;
+        let deadlineTxt = "بدون موعد محدد";
+        if (g.deadline && isValidDateISO(g.deadline)) {
+          deadlineTxt = `الهدف: ${g.deadline}`;
+          if (rem > 0) {
+            const [dy, dm, dd] = g.deadline.split("-").map(Number);
+            const targetDt = new Date(dy, dm - 1, dd, 23, 59, 59);
+            const diffDays = Math.ceil((targetDt - new Date()) / (1000 * 60 * 60 * 24));
+            if (diffDays <= 0) {
+              monthlyHint = `⏰ تجاوز الموعد`;
+            } else {
+              const monthsLeft = Math.max(1, Math.ceil(diffDays / 30));
+              monthlyHint = `المطلوب شهرياً: ${fmtShort(rem / monthsLeft)} (${monthsLeft} شهر)`;
+            }
+          }
         }
         return `
           <div class="card col">
             <div class="between">
               <div class="row min-w-0">
-                <span class="icon-box" style="background:${g.color}22">${g.icon}</span>
+                <span class="icon-box" style="background:${g.color}22">${escapeHtml(g.icon)}</span>
                 <div class="min-w-0">
                   <h3 class="truncate">${escapeHtml(g.name)}</h3>
-                  <p class="muted">${g.deadline ? `الهدف: ${g.deadline}` : "بدون موعد محدد"}${monthlyHint ? ` • ${monthlyHint}` : ""}</p>
+                  <p class="muted">${deadlineTxt}${monthlyHint ? ` • ${monthlyHint}` : ""}</p>
                 </div>
               </div>
               <span class="pill ${pct >= 100 ? "pill-ok" : ""}">${pct}%</span>
@@ -4452,15 +4590,16 @@
       const name = document.getElementById("goal-name").value.trim();
       const target = Math.round(parseFlexNumber(document.getElementById("goal-target").value));
       const saved = Math.max(0, Math.round(parseFlexNumber(document.getElementById("goal-saved").value)));
-      const deadline = (document.getElementById("goal-deadline").value || "").trim();
+      const rawDeadline = (document.getElementById("goal-deadline").value || "").trim();
       if (!name) { showToast("يرجى كتابة اسم هدف الادخار"); document.getElementById("goal-name").focus(); return; }
       if (!target || target <= 0) { showToast("يرجى إدخال المبلغ المستهدف بشكل صحيح"); document.getElementById("goal-target").focus(); return; }
+      if (rawDeadline && !isValidDateISO(rawDeadline)) { showToast("يرجى إدخال تاريخ هدف صحيح"); document.getElementById("goal-deadline").focus(); return; }
       const obj = {
         icon: document.getElementById("goal-icon").value.trim() || "🎯",
         name,
         target,
         saved,
-        deadline,
+        deadline: rawDeadline,
         color: document.getElementById("goal-color").value || "#0f766e"
       };
       if (id) { const g = state.goals.find(x => x.id === id); if (g) Object.assign(g, obj); showToast("تم حفظ تعديلات الهدف والتاريخ بنجاح ✅"); }
@@ -4483,11 +4622,22 @@
       const amt = Math.round(parseFlexNumber(document.getElementById("gm-amount").value));
       if (!amt || amt <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("gm-amount").focus(); return; }
       g.saved = type === "deposit" ? g.saved + amt : Math.max(0, g.saved - amt);
+      if (!Array.isArray(g.history)) g.history = [];
       g.history.push({ date: getLocalDateISO(), amount: amt, type, note: document.getElementById("gm-note").value.trim() });
       saveState(); closeDialog("goal-move-modal"); renderAll();
       showToast(type === "deposit" ? `تم إيداع ${fmtIQD(amt)} في الهدف` : `تم سحب ${fmtIQD(amt)}`);
     }
-    function deleteGoal(id) { state.goals = state.goals.filter(g => g.id !== id); saveState(); renderAll(); showToast("تم حذف الهدف"); }
+    function deleteGoal(id) {
+      const idx = state.goals.findIndex(g => g.id === id);
+      if (idx < 0) return;
+      const removed = clone(state.goals[idx]);
+      state.goals.splice(idx, 1);
+      saveState(); renderAll();
+      showToast(`تم حذف الهدف «${removed.name}»`, () => {
+        state.goals.splice(Math.min(idx, state.goals.length), 0, removed);
+        saveState(); renderAll(); showToast("تم التراجع واستعادة الهدف ✅");
+      });
+    }
 
     function renderDebts() {
       const owe = state.debts.filter(d => d.direction === "owe");
@@ -4580,7 +4730,7 @@
         total,
         paid: clampedPaid,
         monthly: Math.max(0, Math.round(parseFlexNumber(document.getElementById("debt-monthly").value))),
-        dueDay: Math.min(28, Math.max(1, Math.round(parseFlexNumber(document.getElementById("debt-day").value)) || 1)),
+        dueDay: Math.min(31, Math.max(1, Math.round(parseFlexNumber(document.getElementById("debt-day").value)) || 1)),
         note: document.getElementById("debt-note").value.trim()
       };
       if (id) { const d = state.debts.find(x => x.id === id); if (d) Object.assign(d, obj); showToast(rawPaid > total ? "تم التحديث وضبط المدفوع لحد الإجمالي ✅" : "تم تحديث السجل ✅"); }
@@ -4601,11 +4751,15 @@
     function submitDebtPayment(e) {
       e.preventDefault();
       const d = state.debts.find(x => x.id === document.getElementById("dp-debt-id").value); if (!d) return;
-      const amt = Math.max(0, Math.round(parseFlexNumber(document.getElementById("dp-amount").value)));
+      const rem = Math.max(0, d.total - d.paid);
+      if (rem <= 0) { showToast("هذا الالتزام مسدّد بالكامل بالفعل ✅"); closeDialog("debt-pay-modal"); return; }
+      const rawAmt = Math.max(0, Math.round(parseFlexNumber(document.getElementById("dp-amount").value)));
       const date = (document.getElementById("dp-date").value || "").trim();
-      if (!amt || amt <= 0) { showToast("يرجى إدخال مبلغ الدفعة بشكل صحيح"); document.getElementById("dp-amount").focus(); return; }
-      if (!date) { showToast("يرجى تحديد تاريخ الدفعة"); document.getElementById("dp-date").focus(); return; }
+      if (!rawAmt || rawAmt <= 0) { showToast("يرجى إدخال مبلغ الدفعة بشكل صحيح"); document.getElementById("dp-amount").focus(); return; }
+      if (!isValidDateISO(date)) { showToast("يرجى تحديد تاريخ دفعة صحيح"); document.getElementById("dp-date").focus(); return; }
+      const amt = Math.min(rawAmt, rem);
       d.paid = Math.min(d.total, d.paid + amt);
+      if (!Array.isArray(d.history)) d.history = [];
       d.history.push({ date, amount: amt, note: "دفعة مسجلة" });
       if (d.direction === "owe" && document.getElementById("dp-log-tx").checked) {
         const mk = date.slice(0, 7);
@@ -4615,36 +4769,57 @@
         });
       }
       saveState(); closeDialog("debt-pay-modal"); renderAll();
-      showToast(`تم تسجيل دفعة ${fmtIQD(amt)} بنجاح ✅`);
+      showToast(rawAmt > rem ? `تم تسجيل المتبقي فقط (${fmtIQD(amt)}) وإغلاق الدين ✅` : `تم تسجيل دفعة ${fmtIQD(amt)} بنجاح ✅`);
     }
-    function deleteDebt(id) { state.debts = state.debts.filter(d => d.id !== id); saveState(); renderAll(); showToast("تم الحذف"); }
+    function deleteDebt(id) {
+      const idx = state.debts.findIndex(d => d.id === id);
+      if (idx < 0) return;
+      const removed = clone(state.debts[idx]);
+      state.debts.splice(idx, 1);
+      saveState(); renderAll();
+      showToast(`تم حذف «${removed.name}»`, () => {
+        state.debts.splice(Math.min(idx, state.debts.length), 0, removed);
+        saveState(); renderAll(); showToast("تم التراجع واستعادة السجل ✅");
+      });
+    }
 
     // Recurring
     function isRecurringApplied(rec, mk) {
       const m = getMonthRead(mk);
-      return m.transactions.some(t => (t.note && t.note.trim() === rec.title.trim()) || (t.category === rec.category && t.amount === rec.amount && (!t.note || t.note.trim() === rec.title.trim())));
+      const recTitle = String(rec.title || "").trim();
+      return m.transactions.some(t =>
+        (t.recurringId && t.recurringId === rec.id) ||
+        (recTitle && t.note && t.note.trim() === recTitle) ||
+        (t.category === rec.category && t.amount === rec.amount && (!t.note || t.note.trim() === recTitle))
+      );
     }
     function getPendingRecurring(mk) { return state.recurring.filter(r => !isRecurringApplied(r, mk)); }
+    function getClampedRecurringDate(mk, dayOfMonth) {
+      const [yy, mm] = mk.split("-").map(Number);
+      const maxDay = new Date(yy, mm, 0).getDate();
+      const day = String(Math.min(maxDay, Math.max(1, Number(dayOfMonth) || 1))).padStart(2, "0");
+      return `${mk}-${day}`;
+    }
     function renderRecurring() {
       const list = document.getElementById("recurring-list");
       if (!state.recurring.length) { list.innerHTML = `<div class="card muted" style="text-align:center;padding:28px;grid-column:1/-1">لا توجد مصاريف ثابتة مسجلة.</div>`; return; }
       list.innerHTML = state.recurring.map(r => {
         const cat = getCategory(r.category), applied = isRecurringApplied(r, currentMonth);
-        return `<div class="card between"><div class="row min-w-0"><span class="icon-box" style="background:${cat.color}22">${cat.icon}</span><div class="min-w-0"><p class="truncate" style="font-weight:700">${escapeHtml(r.title)}</p><p class="muted">${escapeHtml(cat.name)} • يوم ${r.dayOfMonth} من كل شهر</p><p class="tabular secret-num" style="font-weight:800;font-size:13px;margin-top:2px">${fmtIQD(r.amount)}</p></div></div><div class="col" style="align-items:flex-end;gap:6px;flex-shrink:0">${applied ? `<span class="pill pill-ok">✓ مضاف للشهر</span>` : `<button onclick="applySingleRecurring('${r.id}')" class="btn btn-primary">+ أضف لـ ${currentMonth}</button>`}<div class="row" style="gap:4px"><button onclick="openRecModal('${r.id}')" class="btn-ghost">تعديل</button><button onclick="deleteRecurring('${r.id}')" class="btn-danger">حذف</button></div></div></div>`;
+        return `<div class="card between"><div class="row min-w-0"><span class="icon-box" style="background:${cat.color}22">${escapeHtml(cat.icon)}</span><div class="min-w-0"><p class="truncate" style="font-weight:700">${escapeHtml(r.title)}</p><p class="muted">${escapeHtml(cat.name)} • يوم ${r.dayOfMonth} من كل شهر</p><p class="tabular secret-num" style="font-weight:800;font-size:13px;margin-top:2px">${fmtIQD(r.amount)}</p></div></div><div class="col" style="align-items:flex-end;gap:6px;flex-shrink:0">${applied ? `<span class="pill pill-ok">✓ مضاف للشهر</span>` : `<button onclick="applySingleRecurring('${r.id}')" class="btn btn-primary">+ أضف لـ ${currentMonth}</button>`}<div class="row" style="gap:4px"><button onclick="openRecModal('${r.id}')" class="btn-ghost">تعديل</button><button onclick="deleteRecurring('${r.id}')" class="btn-danger">حذف</button></div></div></div>`;
       }).join("");
     }
     function applySingleRecurring(recId) {
       const rec = state.recurring.find(r => r.id === recId); if (!rec || isRecurringApplied(rec, currentMonth)) return;
-      const m = ensureMonthWrite(currentMonth), cat = getCategory(rec.category), day = String(Math.min(28, Math.max(1, Number(rec.dayOfMonth) || 1))).padStart(2, "0");
-      m.transactions.push({ id: genId("tx"), amount: rec.amount, category: rec.category, type: cat.defaultType, date: `${currentMonth}-${day}`, note: rec.title, createdAt: Date.now() });
+      const m = ensureMonthWrite(currentMonth), cat = getCategory(rec.category);
+      m.transactions.push({ id: genId("tx"), amount: rec.amount, category: rec.category, type: cat.defaultType, date: getClampedRecurringDate(currentMonth, rec.dayOfMonth), note: rec.title, recurringId: rec.id, createdAt: Date.now() });
       saveState(); renderAll(); showToast(`تمت إضافة «${rec.title}»`);
     }
     function applyAllRecurring() {
       const pending = getPendingRecurring(currentMonth); if (!pending.length) { showToast("كل الثوابت مضافة بالفعل"); return; }
       const m = ensureMonthWrite(currentMonth);
       pending.forEach((rec, i) => {
-        const cat = getCategory(rec.category), day = String(Math.min(28, Math.max(1, Number(rec.dayOfMonth) || 1))).padStart(2, "0");
-        m.transactions.push({ id: genId("tx") + i, amount: rec.amount, category: rec.category, type: cat.defaultType, date: `${currentMonth}-${day}`, note: rec.title, createdAt: Date.now() + i });
+        const cat = getCategory(rec.category);
+        m.transactions.push({ id: genId("tx") + i, amount: rec.amount, category: rec.category, type: cat.defaultType, date: getClampedRecurringDate(currentMonth, rec.dayOfMonth), note: rec.title, recurringId: rec.id, createdAt: Date.now() + i });
       });
       saveState(); renderAll(); showToast(`تمت إضافة ${pending.length} مصاريف ثابتة`);
     }
@@ -4685,8 +4860,8 @@
           itemId: String(it.itemId || genId("pit")),
           amount: Math.max(0, Number(it.amount) || 0),
           category: String(it.category || (state.categories[0]?.id || "misc")),
-          type: it.type === "luxury" ? "luxury" : (getCategory(it.category).defaultType || "essential"),
-          date: String(it.date || currentMonth + "-01"),
+          type: it.type === "luxury" ? "luxury" : (it.type === "essential" ? "essential" : (getCategory(it.category).defaultType || "essential")),
+          date: isValidDateISO(it.date) ? String(it.date).trim() : (currentMonth + "-01"),
           note: String(it.note || ""),
           status: "pending"
         })).filter(it => it.amount > 0)
@@ -4830,7 +5005,7 @@
       if (draftId) {
         const d = state.spouseDrafts.find(x => x.id === draftId); if (!d) return;
         document.getElementById("sp-amount").value = d.amount;
-        document.getElementById("sp-category").value = d.category;
+        document.getElementById("sp-category").value = state.categories.some(c => c.id === d.category) ? d.category : state.categories[0].id;
         document.getElementById("sp-date").value = d.date;
         document.getElementById("sp-note").value = d.note;
       } else {
@@ -4848,7 +5023,7 @@
       const date = (document.getElementById("sp-date").value || "").trim();
       const note = document.getElementById("sp-note").value.trim();
       if (!amount || amount <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("sp-amount").focus(); return; }
-      if (!date) { showToast("يرجى تحديد التاريخ"); document.getElementById("sp-date").focus(); return; }
+      if (!isValidDateISO(date)) { showToast("يرجى تحديد تاريخ صحيح"); document.getElementById("sp-date").focus(); return; }
       if (!note) { showToast("يرجى كتابة وصف الصرف"); document.getElementById("sp-note").focus(); return; }
       const type = getCategory(category).defaultType;
       if (id) { const d = state.spouseDrafts.find(x => x.id === id); if (d) Object.assign(d, { amount, category, type, date, note }); }
@@ -4872,7 +5047,7 @@
       document.getElementById("spouse-drafts-summary").textContent = `${state.spouseDrafts.length} عمليات جاهزة للإرسال • المجموع: ${fmtIQD(total)}`;
       box.innerHTML = state.spouseDrafts.map(d => {
         const cat = getCategory(d.category);
-        return `<div class="subcard between"><div class="row min-w-0"><span class="icon-box" style="width:34px;height:34px;background:${cat.color}22">${cat.icon}</span><div class="min-w-0"><strong>${escapeHtml(d.note || cat.name)}</strong><p class="muted">${escapeHtml(cat.name)} • ${d.date}</p></div></div><div class="row" style="flex-shrink:0"><strong class="tabular">${fmtIQD(d.amount)}</strong><button onclick="openSpouseDraftModal('${d.id}')" class="btn-ghost">✏️</button><button onclick="deleteSpouseDraft('${d.id}')" class="btn-ghost">🗑️</button></div></div>`;
+        return `<div class="subcard between"><div class="row min-w-0"><span class="icon-box" style="width:34px;height:34px;background:${cat.color}22">${escapeHtml(cat.icon)}</span><div class="min-w-0"><strong>${escapeHtml(d.note || cat.name)}</strong><p class="muted">${escapeHtml(cat.name)} • ${d.date}</p></div></div><div class="row" style="flex-shrink:0"><strong class="tabular">${fmtIQD(d.amount)}</strong><button onclick="openSpouseDraftModal('${d.id}')" class="btn-ghost">✏️</button><button onclick="deleteSpouseDraft('${d.id}')" class="btn-ghost">🗑️</button></div></div>`;
       }).join("");
     }
     function buildSpouseProposalObj() {
@@ -4887,8 +5062,8 @@
     async function copySpouseProposalCode() {
       if (!state.spouseDrafts.length) return;
       const code = encodeProposalCode(buildSpouseProposalObj());
-      try { await navigator.clipboard.writeText(code); showToast("تم نسخ كود الطلب — ألصقيه في واتساب الآن! 📋"); }
-      catch { prompt("انسخي هذا الكود وأرسليه عبر واتساب:", code); }
+      if (await copyTextToClipboard(code)) showToast("تم نسخ كود الطلب — ألصقيه في واتساب الآن! 📋");
+      else prompt("انسخي هذا الكود وأرسليه عبر واتساب:", code);
     }
     async function shareSpouseProposalNative() {
       if (!state.spouseDrafts.length) return;
@@ -4900,8 +5075,9 @@
     }
     async function downloadSpouseProposalFile() {
       if (!state.spouseDrafts.length) return;
-      const blob = new Blob([JSON.stringify(buildSpouseProposalObj(), null, 2)], { type: "application/json;charset=utf-8" });
-      await saveBlobToDevice(blob, `sarfiyati-proposal-${getLocalDateISO()}.json`);
+      const jsonText = JSON.stringify(buildSpouseProposalObj(), null, 2);
+      const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+      await saveBlobToDevice(blob, `sarfiyati-proposal-${getLocalDateISO()}.json`, jsonText);
       showToast("تم حفظ ملف المقترحات");
     }
 
@@ -4918,9 +5094,9 @@
       };
       const modeVal = targetRole === "spouse" ? '"spouse"' : '"owner"';
       let out = await getPristineHtmlTemplate();
-      out = out.replace(/\/\*__BOOT_MODE__\*\/[\s\S]*?\/\*__BOOT_MODE_END__\*\//, `/*__BOOT_MODE__*/${modeVal}/*__BOOT_MODE_END__*/`);
-      out = out.replace(/\/\*__BRAND_START__\*\/[\s\S]*?\/\*__BRAND_END__\*\//, `/*__BRAND_START__*/${JSON.stringify(state.branding, null, 2)}/*__BRAND_END__*/`);
-      out = out.replace(/\/\*__SEED_START__\*\/[\s\S]*?\/\*__SEED_END__\*\//, `/*__SEED_START__*/${JSON.stringify(cleanSeed, null, 2)}/*__SEED_END__*/`);
+      out = out.replace(/\/\*__BOOT_MODE__\*\/[\s\S]*?\/\*__BOOT_MODE_END__\*\//, () => `/*__BOOT_MODE__*/${modeVal}/*__BOOT_MODE_END__*/`);
+      out = out.replace(/\/\*__BRAND_START__\*\/[\s\S]*?\/\*__BRAND_END__\*\//, () => `/*__BRAND_START__*/${JSON.stringify(state.branding, null, 2)}/*__BRAND_END__*/`);
+      out = out.replace(/\/\*__SEED_START__\*\/[\s\S]*?\/\*__SEED_END__\*\//, () => `/*__SEED_START__*/${JSON.stringify(cleanSeed, null, 2)}/*__SEED_END__*/`);
       return out;
     }
     async function exportCleanApp(targetRole, tryNativeShare) {
@@ -4935,7 +5111,7 @@
         );
         if (shared) return;
       }
-      await saveBlobToDevice(blob, filename);
+      await saveBlobToDevice(blob, filename, html);
       showToast(targetRole === "spouse" ? "تم تنزيل نسخة الزوجة النظيفة (بدون بياناتك الخاصة)" : "تم تنزيل نسخة نظيفة فارغة للمشاركة");
     }
 
@@ -5181,13 +5357,14 @@
       if (txId) {
         const tx = getMonthRead(currentMonth).transactions.find(t => t.id === txId); if (!tx) return;
         document.getElementById("tx-modal-title").textContent = "تعديل عملية صرف";
-        document.getElementById("tx-amount").value = tx.amount; document.getElementById("tx-category").value = tx.category;
+        document.getElementById("tx-amount").value = tx.amount;
+        document.getElementById("tx-category").value = state.categories.some(c => c.id === tx.category) ? tx.category : state.categories[0].id;
         document.getElementById("tx-date").value = tx.date; document.getElementById("tx-note").value = tx.note || "";
         const typeEl = form.querySelector(`input[name="tx-type"][value="${tx.type === "luxury" ? "luxury" : "essential"}"]`);
         if (typeEl) typeEl.checked = true;
       } else {
         document.getElementById("tx-modal-title").textContent = "إضافة صرف جديد";
-        const today = new Date(), tm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+        const today = new Date(), tm = getLocalMonthKey(today);
         document.getElementById("tx-date").value = tm === currentMonth ? getLocalDateISO(today) : `${currentMonth}-01`;
         onTxCategoryChange();
       }
@@ -5214,7 +5391,7 @@
       const type = document.querySelector('input[name="tx-type"]:checked')?.value || getCategory(category).defaultType;
       const note = document.getElementById("tx-note").value.trim();
       if (!amount || amount <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("tx-amount").focus(); return; }
-      if (!date) { showToast("يرجى تحديد تاريخ العملية"); document.getElementById("tx-date").focus(); return; }
+      if (!isValidDateISO(date)) { showToast("يرجى تحديد تاريخ عملية صحيح"); document.getElementById("tx-date").focus(); return; }
       const targetMonth = date.slice(0, 7);
       if (note) learnMerchantCategory(note, category);
 
@@ -5244,7 +5421,20 @@
       }
       saveState(); closeDialog("tx-modal"); renderAll();
     }
-    function deleteTransaction(id) { const m = state.months[currentMonth]; if (!m) return; m.transactions = m.transactions.filter(t => t.id !== id); saveState(); renderAll(); showToast("تم حذف العملية"); }
+    function deleteTransaction(id) {
+      const mk = currentMonth;
+      const m = state.months[mk]; if (!m) return;
+      const idx = m.transactions.findIndex(t => t.id === id);
+      if (idx < 0) return;
+      const removed = clone(m.transactions[idx]);
+      m.transactions.splice(idx, 1);
+      saveState(); renderAll();
+      showToast(`تم حذف العملية (${fmtIQD(removed.amount)})`, () => {
+        const target = ensureMonthWrite(mk);
+        target.transactions.splice(Math.min(idx, target.transactions.length), 0, removed);
+        saveState(); renderAll(); showToast("تم التراجع واستعادة العملية ✅");
+      });
+    }
 
     function openIncomeModal() {
       const m = getMonthRead(currentMonth);
@@ -5269,6 +5459,9 @@
         document.getElementById("cat-icon").value = c.icon; document.getElementById("cat-name").value = c.name;
         document.getElementById("cat-type").value = c.defaultType; document.getElementById("cat-color").value = c.color;
         document.getElementById("cat-budget").value = getCategoryBudget(catId, currentMonth); document.getElementById("cat-sync-type").checked = false;
+        const scopeVal = isBudgetOverridden(catId, currentMonth) ? "month" : "global";
+        const scopeRadio = document.querySelector(`input[name="cat-budget-scope"][value="${scopeVal}"]`);
+        if (scopeRadio) scopeRadio.checked = true;
         del.classList.remove("hidden"); sync.classList.remove("hidden"); scope.classList.remove("hidden");
       } else {
         document.getElementById("cat-modal-title").textContent = "إضافة قسم جديد";
@@ -5304,7 +5497,12 @@
       const id = document.getElementById("cat-id").value; if (!id || state.categories.length <= 1) return;
       const used = Object.values(state.months).reduce((s, m) => s + m.transactions.filter(t => t.category === id).length, 0);
       if (used > 0) { showToast(`لا يمكن الحذف لوجود ${used} عمليات مرتبطة به`); return; }
+      const usedRec = state.recurring.filter(r => r.category === id).length;
+      if (usedRec > 0) { showToast(`لا يمكن الحذف لوجود ${usedRec} مصاريف ثابتة مرتبطة به`); return; }
       state.categories = state.categories.filter(c => c.id !== id);
+      for (const m of Object.values(state.months)) {
+        if (m.budgets && Object.prototype.hasOwnProperty.call(m.budgets, id)) delete m.budgets[id];
+      }
       saveState(); closeDialog("cat-modal"); renderAll(); showToast("تم حذف القسم");
     }
     function openRecModal(recId) {
@@ -5313,7 +5511,8 @@
         const r = state.recurring.find(x => x.id === recId); if (!r) return;
         document.getElementById("rec-modal-title").textContent = "تعديل مصروف ثابت";
         document.getElementById("rec-title").value = r.title; document.getElementById("rec-amount").value = r.amount;
-        document.getElementById("rec-day").value = r.dayOfMonth; document.getElementById("rec-category").value = r.category;
+        document.getElementById("rec-day").value = r.dayOfMonth;
+        document.getElementById("rec-category").value = state.categories.some(c => c.id === r.category) ? r.category : state.categories[0].id;
       } else {
         document.getElementById("rec-modal-title").textContent = "إضافة مصروف ثابت شهري";
         document.getElementById("rec-title").value = ""; document.getElementById("rec-amount").value = ""; document.getElementById("rec-day").value = 1;
@@ -5324,7 +5523,7 @@
       e.preventDefault();
       const id = document.getElementById("rec-id").value, title = document.getElementById("rec-title").value.trim();
       const amount = Math.max(0, Math.round(parseFlexNumber(document.getElementById("rec-amount").value)));
-      const dayOfMonth = Math.min(28, Math.max(1, Math.round(parseFlexNumber(document.getElementById("rec-day").value)) || 1));
+      const dayOfMonth = Math.min(31, Math.max(1, Math.round(parseFlexNumber(document.getElementById("rec-day").value)) || 1));
       const category = document.getElementById("rec-category").value;
       if (!title) { showToast("يرجى كتابة وصف المصروف الثابت"); document.getElementById("rec-title").focus(); return; }
       if (!amount || amount <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("rec-amount").focus(); return; }
@@ -5332,7 +5531,17 @@
       else { state.recurring.push({ id: genId("rec"), title, amount, dayOfMonth, category }); showToast("تمت إضافة المصروف الثابت ✅"); }
       saveState(); closeDialog("rec-modal"); renderAll();
     }
-    function deleteRecurring(id) { state.recurring = state.recurring.filter(r => r.id !== id); saveState(); renderAll(); showToast("تم حذف المصروف الثابت"); }
+    function deleteRecurring(id) {
+      const idx = state.recurring.findIndex(r => r.id === id);
+      if (idx < 0) return;
+      const removed = clone(state.recurring[idx]);
+      state.recurring.splice(idx, 1);
+      saveState(); renderAll();
+      showToast(`تم حذف الثابت «${removed.title}»`, () => {
+        state.recurring.splice(Math.min(idx, state.recurring.length), 0, removed);
+        saveState(); renderAll(); showToast("تم التراجع واستعادة المصروف الثابت ✅");
+      });
+    }
 
     // =========================================================================
     // Privacy, Local PIN Lock & Offline-Safe Encryption
@@ -5567,9 +5776,14 @@
     function confirmWipeAll() { openDialog("wipe-modal"); }
     function executeWipeAll() {
       state = normalizeData({ version: 3, settings: { microLimit: 25000, luxuryLimitPct: 25 }, categories: clone(ORIGINAL_BACKUP.categories), recurring: [], goals: [], debts: [], pendingApprovals: [], spouseDrafts: [], months: {} });
-      try { localStorage.removeItem(PIN_KEY); } catch {}
-      const now = new Date(); currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-      healthBannerDismissed = false; saveState({ forceOverwriteVault: true }); closeDialog("wipe-modal"); updatePinUI(); renderAll();
+      try {
+        localStorage.removeItem(PIN_KEY);
+        localStorage.removeItem(SMART_DICT_KEY);
+        localStorage.removeItem(VAULT_META_KEY);
+      } catch {}
+      document.documentElement.removeAttribute("data-pin-locked");
+      currentMonth = getLocalMonthKey();
+      healthBannerDismissed = false; saveState({ forceOverwriteVault: true }); closeDialog("wipe-modal"); updatePinUI(); renderVaultStatusUI(); updateBackupReminderBanner(); renderAll();
       showToast("تم مسح جميع البيانات المحلية");
     }
 
@@ -5641,15 +5855,14 @@
       const name = (b.name || "صرفياتي").trim();
       const sub = (b.subtitle || "مستقل بدون إنترنت • بيانات خاصة بجهازك فقط").trim();
       const hdrName = document.getElementById("hdr-app-name"); if (hdrName) hdrName.textContent = name;
-      const hdrSub = document.getElementById("header-subtitle"); if (hdrSub) hdrSub.textContent = sub;
+      const hdrSub = document.getElementById("header-subtitle");
+      if (hdrSub && sub && sub !== DEFAULT_BRANDING.subtitle) hdrSub.textContent = sub;
       const lockTitle = document.getElementById("lock-app-title"); if (lockTitle) lockTitle.textContent = `${name} مقفل`;
       const hdrSlot = document.getElementById("hdr-brand-slot"); if (hdrSlot) hdrSlot.innerHTML = buildBrandSvgMarkup(b, "hdr");
       const lockSlot = document.getElementById("lock-brand-slot"); if (lockSlot) lockSlot.innerHTML = buildBrandSvgMarkup(b, "lck");
       document.title = `${name} — تطبيق مستقل لإدارة المصاريف`;
       const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       if (appleTitle) appleTitle.setAttribute("content", name);
-      const themeMeta = document.querySelector('meta[name="theme-color"]');
-      if (themeMeta && b.color) themeMeta.setAttribute("content", b.color);
       updateFaviconAndTouchIcon(b);
       if (typeof updateFastBootSnapshot === "function") updateFastBootSnapshot();
     }
@@ -5659,7 +5872,7 @@
       document.getElementById("brand-name-input").value = brandingDraft.name;
       document.getElementById("brand-sub-input").value = brandingDraft.subtitle;
       document.getElementById("brand-emoji-input").value = brandingDraft.emoji || "💰";
-      document.getElementById("brand-color-input").value = brandingDraft.color || "#0f766e";
+      document.getElementById("brand-color-input").value = brandingDraft.color || "#3f7d72";
       setBrandIconType(brandingDraft.iconType || "preset", true);
       updateBrandPreviewUI();
     }
@@ -5690,6 +5903,7 @@
     }
     function handleBrandImageUpload(e) {
       const f = e.target.files?.[0]; if (!f) return;
+      if (!brandingDraft) brandingDraft = clone(state.branding || DEFAULT_BRANDING);
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
@@ -5702,9 +5916,15 @@
           brandingDraft.iconType = "image";
           updateBrandPreviewUI();
           showToast("تم تجهيز الصورة — اضغط «حفظ الاسم والأيقونة»");
+          e.target.value = "";
+        };
+        img.onerror = () => {
+          showToast("الملف المختار ليس صورة صالحة");
+          e.target.value = "";
         };
         img.src = String(reader.result);
       };
+      reader.onerror = () => { showToast("تعذّرت قراءة الصورة"); e.target.value = ""; };
       reader.readAsDataURL(f);
     }
     function previewBrandingDraft() {
@@ -5712,7 +5932,7 @@
       brandingDraft.name = document.getElementById("brand-name-input").value.trim() || "صرفياتي";
       brandingDraft.subtitle = document.getElementById("brand-sub-input").value.trim() || "مستقل بدون إنترنت • بيانات خاصة بجهازك فقط";
       brandingDraft.emoji = document.getElementById("brand-emoji-input").value.trim() || "💰";
-      brandingDraft.color = document.getElementById("brand-color-input").value || "#0f766e";
+      brandingDraft.color = document.getElementById("brand-color-input").value || "#3f7d72";
       updateBrandPreviewUI();
     }
     function updateBrandPreviewUI() {
@@ -5726,9 +5946,13 @@
           return `<button type="button" onclick="selectBrandPreset('${p.id}')" class="icon-opt ${active ? "active" : ""}"><div style="width:36px;height:36px">${buildBrandSvgMarkup({ ...b, iconType: "preset", preset: p.id }, "opt_" + p.id)}</div><span>${p.label}</span></button>`;
         }).join("");
       }
+      const targetRgb = b.color ? `rgb(${hexToRgbTuple(b.color).join(", ")})` : "";
+      const targetHex = String(b.color || "").toLowerCase();
       document.querySelectorAll(".swatch-btn").forEach(btn => {
-        const bg = btn.style.background;
-        btn.classList.toggle("active", bg && b.color && btn.title && bg.includes(b.color));
+        const bg = String(btn.style.backgroundColor || btn.style.background || "").toLowerCase();
+        const attrHex = (btn.getAttribute("onclick") || "").match(/#[a-f0-9]{6}/i)?.[0]?.toLowerCase() || "";
+        const isMatch = (targetHex && attrHex === targetHex) || (targetRgb && bg === targetRgb.toLowerCase());
+        btn.classList.toggle("active", !!isMatch);
       });
     }
     function saveBranding() {
@@ -5736,12 +5960,14 @@
       state.branding = clone(brandingDraft);
       saveState();
       applyBranding(state.branding);
+      if (state.branding.subtitle === DEFAULT_BRANDING.subtitle) updateConnectivityUI();
       showToast(`تم حفظ التخصيص: «${state.branding.name}» ✨`);
     }
     function resetBranding() {
       state.branding = clone(DEFAULT_BRANDING);
       saveState();
       applyBranding(state.branding);
+      updateConnectivityUI();
       renderBrandingEditor();
       showToast("تمت استعادة الاسم والأيقونة الافتراضية");
     }
@@ -5755,12 +5981,12 @@
         recurring: [], goals: [], debts: [], pendingApprovals: [], spouseDrafts: [], months: {}
       };
       let out = await getPristineHtmlTemplate();
-      out = out.replace(/\/\*__BOOT_MODE__\*\/[\s\S]*?\/\*__BOOT_MODE_END__\*\//, `/*__BOOT_MODE__*/"owner"/*__BOOT_MODE_END__*/`);
-      out = out.replace(/\/\*__BRAND_START__\*\/[\s\S]*?\/\*__BRAND_END__\*\//, `/*__BRAND_START__*/${JSON.stringify(state.branding, null, 2)}/*__BRAND_END__*/`);
-      out = out.replace(/\/\*__SEED_START__\*\/[\s\S]*?\/\*__SEED_END__\*\//, `/*__SEED_START__*/${JSON.stringify(seedData, null, 2)}/*__SEED_END__*/`);
+      out = out.replace(/\/\*__BOOT_MODE__\*\/[\s\S]*?\/\*__BOOT_MODE_END__\*\//, () => `/*__BOOT_MODE__*/"owner"/*__BOOT_MODE_END__*/`);
+      out = out.replace(/\/\*__BRAND_START__\*\/[\s\S]*?\/\*__BRAND_END__\*\//, () => `/*__BRAND_START__*/${JSON.stringify(state.branding, null, 2)}/*__BRAND_END__*/`);
+      out = out.replace(/\/\*__SEED_START__\*\/[\s\S]*?\/\*__SEED_END__\*\//, () => `/*__SEED_START__*/${JSON.stringify(seedData, null, 2)}/*__SEED_END__*/`);
       const safeName = escapeHtml(state.branding.name || "صرفياتي");
-      out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${safeName} — تطبيق مستقل لإدارة المصاريف</title>`);
-      out = out.replace(/(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*(")/, `$1${safeName}$2`);
+      out = out.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${safeName} — تطبيق مستقل لإدارة المصاريف</title>`);
+      out = out.replace(/(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*(")/, (_, p1, p2) => `${p1}${safeName}${p2}`);
       return out;
     }
     async function downloadSourceCode() {
@@ -5768,14 +5994,14 @@
       const html = await buildEditableSourceHtml(includeData);
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
       const filename = includeData ? `sarfiyati-source-with-data.html` : `sarfiyati-source-code.html`;
-      await saveBlobToDevice(blob, filename);
+      await saveBlobToDevice(blob, filename, html);
       showToast(includeData ? "تم تحميل كود البرنامج (مع بياناتك) 💻" : "تم تحميل كود البرنامج النظيف للتعديل 💻");
     }
     async function copySourceCode() {
       const includeData = !!document.getElementById("src-include-data")?.checked;
       const html = await buildEditableSourceHtml(includeData);
-      try { await navigator.clipboard.writeText(html); showToast("تم نسخ الكود الكامل للحافظة! 📋"); }
-      catch { downloadSourceCode(); }
+      if (await copyTextToClipboard(html)) showToast("تم نسخ الكود الكامل للحافظة! 📋");
+      else downloadSourceCode();
     }
     function openCodeGuideModal() { openDialog("code-guide-modal"); }
 

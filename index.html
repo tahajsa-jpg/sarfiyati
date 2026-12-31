@@ -475,8 +475,10 @@
     /* Toast */
     #toast {
       position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%); z-index: 250;
-      background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 12px;
+      background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px;
       font-size: 12px; font-weight: 700; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+      max-width: calc(100vw - 24px); text-align: center;
     }
     .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
     .legend-btn {
@@ -542,7 +544,7 @@
         <div class="min-w-0">
           <div class="row wrap" style="gap:6px">
             <h1 id="hdr-app-name">صرفياتي</h1>
-            <span class="pill">v4.8</span>
+            <span class="pill">v4.9</span>
             <button type="button" id="net-status-pill" onclick="openNetModal()" class="pill net-pill" title="إعدادات وضعية الإنترنت والتحديث التلقائي">🌐 متصل • بياناتك خاصة</button>
           </div>
           <p id="header-subtitle" class="muted truncate">بياناتك محلية وسرية 100% • متصل للتحديث والأوامر الصوتية</p>
@@ -2283,7 +2285,7 @@
         </div>
         <div class="between">
           <span class="muted">الإصدار المثبّت حالياً</span>
-          <strong id="net-modal-version" class="tabular">v4.8</strong>
+          <strong id="net-modal-version" class="tabular">v4.9</strong>
         </div>
         <div id="net-ota-note" class="between hidden">
           <span class="muted">نظام التحديث</span>

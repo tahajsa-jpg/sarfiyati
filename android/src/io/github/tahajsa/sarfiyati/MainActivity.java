@@ -473,15 +473,23 @@ public class MainActivity extends Activity {
                 ContentResolver resolver = getContentResolver();
                 Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) return false;
-                try (OutputStream os = resolver.openOutputStream(uri)) {
-                    if (os == null) return false;
-                    os.write(data);
-                    os.flush();
+                try {
+                    try (OutputStream os = resolver.openOutputStream(uri)) {
+                        if (os == null) {
+                            resolver.delete(uri, null, null);
+                            return false;
+                        }
+                        os.write(data);
+                        os.flush();
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(uri, values, null, null);
+                    return true;
+                } catch (Exception writeErr) {
+                    try { resolver.delete(uri, null, null); } catch (Exception ignored) {}
+                    return false;
                 }
-                values.clear();
-                values.put(MediaStore.Downloads.IS_PENDING, 0);
-                resolver.update(uri, values, null, null);
-                return true;
             } else {
                 File dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                 if (!dlDir.exists()) dlDir.mkdirs();
@@ -786,6 +794,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String readClipboard() {
             final String[] res = new String[]{""};
+            final boolean[] done = new boolean[]{false};
             final Object lock = new Object();
             runOnUiThread(() -> {
                 try {
@@ -798,10 +807,18 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (Exception ignored) {}
-                synchronized (lock) { lock.notifyAll(); }
+                synchronized (lock) {
+                    done[0] = true;
+                    lock.notifyAll();
+                }
             });
             synchronized (lock) {
-                try { lock.wait(800); } catch (InterruptedException ignored) {}
+                long deadline = System.currentTimeMillis() + 800;
+                while (!done[0]) {
+                    long rem = deadline - System.currentTimeMillis();
+                    if (rem <= 0) break;
+                    try { lock.wait(rem); } catch (InterruptedException ignored) { break; }
+                }
             }
             return res[0];
         }
@@ -1008,11 +1025,13 @@ public class MainActivity extends Activity {
                     window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
                     window.setStatusBarColor(color);
                     if (rootLayout != null) rootLayout.setBackgroundColor(color);
+                    double lum = 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color);
+                    boolean lightBg = lum > 170.0;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         WindowInsetsController ctrl = window.getInsetsController();
                         if (ctrl != null) {
                             int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
-                            ctrl.setSystemBarsAppearance(0, mask);
+                            ctrl.setSystemBarsAppearance(lightBg ? mask : 0, mask);
                         }
                     }
                 } catch (Exception ignored) {}
