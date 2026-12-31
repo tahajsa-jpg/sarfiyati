@@ -30,14 +30,16 @@
       docClone.removeAttribute("data-pin-locked");
       docClone.removeAttribute("data-privacy-blur");
       [
-        "recent-tx-list","tx-list","goals-grid","debts-grid","recurring-list","pending-list",
-        "spouse-drafts-list","print-report-sheet","print-preview-body","budget-list",
+        "recent-tx-list","tx-list","goals-grid","debts-grid","recurring-list","approvals-list",
+        "spouse-drafts-list","print-report-sheet","print-preview-body","budgets-grid",
         "rep-cat-table-wrap","rep-tx-table-wrap","rep-finance-summary","report-kpi-grid","rep-chart-preview-wrap",
-        "rep-faults-list","rep-faults-summary","ov-tx-grand-total",
-        "ai-insights-list","ai-action-plan","ai-score-ring","donut-chart","donut-container",
+        "rep-faults-list","rep-faults-summary","ov-tx-grand-total","upcoming-dues-card","src-export-status",
+        "ai-insights-list","ai-action-plan","ai-score-ring","donut-container",
         "donut-legend","daily-chart","weekly-chart","budget-vs-actual-chart","multimonth-chart",
-        "months-table","cats-settings-list","kpi-income","kpi-spent","kpi-remaining",
-        "kpi-micro","ov-goals-total","ov-debts-total","ov-pending-count"
+        "months-table","kpi-income","kpi-income-sub","kpi-spent","kpi-spent-pct","kpi-remaining",
+        "kpi-daily-safe","kpi-micro","kpi-micro-sub","ov-goals-total","ov-goals-sub","ov-debts-total",
+        "ov-debts-sub","ov-pending-count","val-essential","val-luxury","val-total-budget",
+        "val-budget-income","val-budget-diff","cmp-kpi-grid","cmp-categories-list","cmp-insights"
       ].forEach(id => {
         const el = docClone.querySelector("#" + id);
         if (el) el.innerHTML = "";
@@ -188,7 +190,7 @@
     // =========================================================================
     // Fast Launch, Online Connectivity & Auto-Update Manager (100% Private Data)
     // =========================================================================
-    const APP_VERSION = "4.9";
+    const APP_VERSION = "5.0";
     const ONLINE_MODE_KEY = "sarfiyati_v3_online_mode";
     let onlineModeEnabled = localStorage.getItem(ONLINE_MODE_KEY) !== "0";
     let swRegistration = null;
@@ -541,23 +543,48 @@
     }
     async function copyTextToClipboard(text) {
       const val = String(text ?? "");
+      if (!val) return false;
+      const byteLen = new Blob([val]).size;
       if (window.SarfiyatiNative && typeof window.SarfiyatiNative.copyText === "function") {
-        try { if (window.SarfiyatiNative.copyText(val)) return true; } catch (e) {}
+        if (byteLen > 350000) return false;
+        try {
+          const invoked = !!window.SarfiyatiNative.copyText(val);
+          if (!invoked) return false;
+          if (typeof window.SarfiyatiNative.readClipboard === "function") {
+            await new Promise(r => setTimeout(r, 90));
+            try {
+              const check = String(window.SarfiyatiNative.readClipboard() || "");
+              if (check.length === val.length && check.slice(0, 40) === val.slice(0, 40)) return true;
+              return false;
+            } catch (e) {
+              return byteLen < 120000;
+            }
+          }
+          return byteLen < 120000;
+        } catch (e) {
+          return false;
+        }
       }
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        try { await navigator.clipboard.writeText(val); return true; } catch (e) {}
+        try {
+          await navigator.clipboard.writeText(val);
+          return true;
+        } catch (e) {}
       }
       try {
         const ta = document.createElement("textarea");
         ta.value = val;
         ta.setAttribute("readonly", "");
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
+        ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none";
         document.body.appendChild(ta);
+        ta.focus();
         ta.select();
+        ta.setSelectionRange(0, val.length);
         const ok = document.execCommand("copy");
         ta.remove();
-        return !!ok;
+        if (!ok) return false;
+        if (document.hasFocus && !document.hasFocus()) return false;
+        return true;
       } catch (e) {
         return false;
       }
@@ -897,7 +924,8 @@
               note: String(t.note || ""), createdAt: safeNum(t.createdAt, Date.now()) || Date.now(),
               ...(t.updatedAt ? { updatedAt: safeNum(t.updatedAt, Date.now()) } : {}),
               ...(t.approvedFrom ? { approvedFrom: String(t.approvedFrom) } : {}),
-              ...(t.recurringId ? { recurringId: safeId(t.recurringId, "rec") } : {})
+              ...(t.recurringId ? { recurringId: safeId(t.recurringId, "rec") } : {}),
+              ...(t.debtId ? { debtId: safeId(t.debtId, "debt") } : {})
             };
           }) : []
         };
@@ -1090,6 +1118,47 @@
       } catch (e) {}
     }
 
+    function buildFullBackupObject() {
+      let smartDict = {};
+      try { smartDict = JSON.parse(localStorage.getItem("sarfiyati_v3_smart_dict") || "{}"); } catch (e) {}
+      const themePrefs = {
+        theme: localStorage.getItem(THEME_KEY) || "auto",
+        palette: localStorage.getItem(PALETTE_KEY) || "teal",
+        customColor: localStorage.getItem(CUSTOM_COLOR_KEY) || "#3f7d72"
+      };
+      return {
+        ...clone(state),
+        version: 3,
+        exportedAt: new Date().toISOString(),
+        smartDict,
+        themePrefs
+      };
+    }
+
+    function restoreBackupExtras(p) {
+      if (!p || typeof p !== "object") return;
+      if (p.smartDict && typeof p.smartDict === "object" && !Array.isArray(p.smartDict)) {
+        try {
+          const cur = JSON.parse(localStorage.getItem("sarfiyati_v3_smart_dict") || "{}");
+          const merged = { ...cur, ...p.smartDict };
+          localStorage.setItem("sarfiyati_v3_smart_dict", JSON.stringify(merged));
+        } catch (e) {}
+      }
+      if (p.themePrefs && typeof p.themePrefs === "object") {
+        let changedTheme = false;
+        if (["auto", "light", "dark", "oled"].includes(p.themePrefs.theme)) {
+          try { localStorage.setItem(THEME_KEY, p.themePrefs.theme); changedTheme = true; } catch (e) {}
+        }
+        if (typeof p.themePrefs.palette === "string" && p.themePrefs.palette) {
+          try { localStorage.setItem(PALETTE_KEY, p.themePrefs.palette); changedTheme = true; } catch (e) {}
+        }
+        if (typeof p.themePrefs.customColor === "string" && /^#[a-f\d]{6}$/i.test(p.themePrefs.customColor)) {
+          try { localStorage.setItem(CUSTOM_COLOR_KEY, p.themePrefs.customColor); changedTheme = true; } catch (e) {}
+        }
+        if (changedTheme && typeof initTheme === "function") initTheme();
+      }
+    }
+
     async function writeToLinkedVaultFile(silent) {
       if (!vaultLinkedHandle) return false;
       try {
@@ -1101,7 +1170,7 @@
           if (perm !== "granted") return false;
         }
         const writable = await vaultLinkedHandle.createWritable();
-        await writable.write(JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2));
+        await writable.write(JSON.stringify(buildFullBackupObject(), null, 2));
         await writable.close();
         recordExternalBackup("ملف خزنة تلقائي");
         return true;
@@ -1141,7 +1210,7 @@
 
     async function quickVaultSaveToDevice() {
       const filename = `sarfiyati-vault-${getLocalDateISO()}.json`;
-      const jsonText = JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2);
+      const jsonText = JSON.stringify(buildFullBackupObject(), null, 2);
       const blob = new Blob([jsonText], { type: "application/json" });
       await saveBlobToDevice(blob, filename, jsonText);
       recordExternalBackup("نسخة سريعة");
@@ -1614,7 +1683,92 @@
     // =========================================================================
     // TAB 1: OVERVIEW
     // =========================================================================
+    function renderUpcomingDues() {
+      const box = document.getElementById("upcoming-dues-card");
+      if (!box) return;
+      const today = new Date();
+      const todayMk = getLocalMonthKey(today);
+      const todayDay = today.getDate();
+      const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      const todayMonthData = getMonthRead(todayMk);
+      const dueItems = [];
+
+      // Check debts ("owe" with remaining balance & monthly installment)
+      (state.debts || []).forEach(d => {
+        const rem = Math.max(0, d.total - d.paid);
+        if (d.direction !== "owe" || rem <= 0 || !d.monthly) return;
+        const dueD = Math.min(daysInMonth, Math.max(1, Number(d.dueDay) || 1));
+        const diff = dueD - todayDay;
+        if (diff < 0 || diff > 3) return;
+        const paidThisMonth =
+          (Array.isArray(d.history) && d.history.some(h => String(h.date || "").startsWith(todayMk))) ||
+          todayMonthData.transactions.some(t => t.debtId === d.id);
+        if (paidThisMonth) return;
+        dueItems.push({
+          kind: "debt",
+          id: d.id,
+          title: d.name,
+          amount: Math.min(d.monthly, rem),
+          diff,
+          dueD
+        });
+      });
+
+      // Check recurring expenses not applied yet in todayMk
+      (state.recurring || []).forEach(r => {
+        const dueD = Math.min(daysInMonth, Math.max(1, Number(r.dayOfMonth) || 1));
+        const diff = dueD - todayDay;
+        if (diff < 0 || diff > 3) return;
+        if (isRecurringApplied(r, todayMk)) return;
+        dueItems.push({
+          kind: "rec",
+          id: r.id,
+          title: r.title,
+          amount: r.amount,
+          diff,
+          dueD,
+          targetMk: todayMk
+        });
+      });
+
+      if (!dueItems.length) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+
+      dueItems.sort((a, b) => a.diff - b.diff);
+      const whenLabel = (diff) => diff === 0 ? "مستحق اليوم" : (diff === 1 ? "مستحق غداً" : `خلال ${diff} أيام`);
+      box.innerHTML = `
+        <div class="between wrap" style="gap:6px">
+          <div class="row" style="gap:6px">
+            <span style="font-size:16px">⏰</span>
+            <strong style="font-size:13.5px">تنبيه استحقاقات قريبة (${dueItems.length})</strong>
+          </div>
+          <span class="pill pill-warn">اليوم وخلال 3 أيام</span>
+        </div>
+        <div class="col" style="gap:7px">
+          ${dueItems.map(it => `
+            <div class="subcard between wrap" style="gap:8px;padding:9px 11px">
+              <div class="min-w-0">
+                <div class="row wrap" style="gap:6px">
+                  <strong class="truncate" style="font-size:12.5px">${it.kind === "debt" ? "💳" : "🔁"} ${escapeHtml(it.title)}</strong>
+                  <span class="pill ${it.diff === 0 ? "pill-err" : "pill-warn"}" style="font-size:11px">${whenLabel(it.diff)} (يوم ${it.dueD})</span>
+                </div>
+                <p class="muted tabular secret-num" style="margin-top:2px;font-weight:700">${fmtIQD(it.amount)}</p>
+              </div>
+              ${it.kind === "debt"
+                ? `<button type="button" onclick="openDebtPayModal('${it.id}')" class="btn btn-primary" style="padding:6px 10px;flex-shrink:0">تسجيل الدفعة</button>`
+                : `<button type="button" onclick="applySingleRecurring('${it.id}','${it.targetMk}')" class="btn btn-primary" style="padding:6px 10px;flex-shrink:0">+ إضافة الثابت</button>`}
+            </div>
+          `).join("")}
+        </div>
+      `;
+      box.classList.remove("hidden");
+    }
+
     function renderOverview() {
+      renderUpcomingDues();
       const m = getMonthRead(currentMonth);
       const income = m.salary + m.incentive + m.extra;
       const spent = m.transactions.reduce((s, t) => s + t.amount, 0);
@@ -2139,12 +2293,16 @@
       const microLimit = state.settings.microLimit || 25000;
       const luxPct = r.spent > 0 ? Math.round((r.luxury / r.spent) * 100) : 0;
 
+      let deficitLeak = 0;
+      let overBudgetLeak = 0;
+      let luxLeak = 0;
+
       // 1. Income Deficit (Critical)
       if (r.income > 0 && r.remaining < 0) {
         const deficit = Math.abs(r.remaining);
         const top2 = r.catRows.filter(x => x.spent > 0).slice(0, 2);
         const drivers = top2.map(x => `«${x.cat.icon} ${x.cat.name}» (${fmtIQD(x.spent)})`).join(" و ");
-        totalLeak += deficit;
+        deficitLeak = deficit;
         items.push({
           severity: "err",
           badge: "🔴 خلل حرج — عجز",
@@ -2161,7 +2319,7 @@
         const overPct = Math.round((over / x.budget) * 100);
         const catTxs = r.txs.filter(t => t.category === x.cat.id).sort((a, b) => b.amount - a.amount);
         const biggest = catTxs[0];
-        totalLeak += over;
+        overBudgetLeak += over;
         items.push({
           severity: "err",
           badge: "🔴 تجاوز ميزانية",
@@ -2181,7 +2339,7 @@
         luxTxs.forEach(t => { luxCatTotals[t.category] = (luxCatTotals[t.category] || 0) + t.amount; });
         const topLuxCatEntry = Object.entries(luxCatTotals).sort((a, b) => b[1] - a[1])[0];
         const topLuxCat = topLuxCatEntry ? getCategory(topLuxCatEntry[0]) : null;
-        if (overCats.length === 0) totalLeak += luxExcess;
+        if (overCats.length === 0) luxLeak = luxExcess;
         items.push({
           severity: "err",
           badge: "🔴 تضخّم كماليات",
@@ -2190,6 +2348,7 @@
           fix: `خفّض المشتريات الكمالية بمقدار ${fmtIQD(luxExcess)} للرجوع للحد الآمن.`
         });
       }
+      totalLeak = Math.max(deficitLeak, overBudgetLeak, luxLeak);
 
       // 4. Micro-Expenses Hidden Leak
       const microTxs = r.txs.filter(t => t.amount <= microLimit);
@@ -2546,10 +2705,20 @@
       return { amount: bestAmount, note: remaining };
     }
 
+    const SMART_QTY_WORDS = new Set([
+      "كيلو", "كغم", "كغ", "كيلوغرام", "كيلوجرام", "غرام", "جرام", "غم",
+      "قطعه", "قطع", "نفر", "انفار", "حبه", "حبات", "علبه", "علب",
+      "بطل", "ابطال", "كرتون", "كرتونه", "كراتين", "مره", "مرات",
+      "لتر", "لترات", "متر", "امتار", "ساعه", "ساعات", "يوم", "ايام",
+      "شخص", "اشخاص", "كيس", "اكياس", "باكيت", "درزن", "شدة", "شده", "كوب", "اكواب"
+    ]);
+
     function parseSmartExpenseText(raw) {
       const norm = normalizeArabic(raw);
       if (!norm) return null;
       let amount = 0;
+      let hasUnit = false;
+      let matchedRawNum = "";
       let rest = raw.trim();
 
       // 1. Match natural Arabic fraction/word amounts with million first
@@ -2563,28 +2732,53 @@
       for (const wp of wordPatterns) {
         if (wp.re.test(norm)) {
           amount = wp.val;
+          hasUnit = true;
           rest = raw.replace(/(?:ثلاث|3)\s*أ?رباع\s*مليون|مليون\s*و\s*نص(?:ف)?|مليون\s*و\s*ربع|نص(?:ف)?\s*مليون|ربع\s*مليون/i, " ").trim();
           break;
         }
       }
 
-      // 2. Match explicit numeric digits with optional الف / k / مليون multiplier
+      // 2. Match explicit numeric digits — prioritize currency-unit numbers, ignore quantity numbers
       if (!amount) {
-        const numRe = /(\d{1,3}(?:[,،]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:(مليون|ملايين|الف|الاف|ألف|آلاف|k|م)(?=\s|$|[.,،]))?/i;
-        const m = norm.match(numRe);
-        if (m) {
-          let rawNum = m[1];
-          let n = /^\d{1,3}(?:[,،]\d{3})+$/.test(rawNum) ? Number(rawNum.replace(/[,،]/g, "")) : Number(rawNum.replace(/[,،]/g, "."));
-          const unit = (m[2] || "").toLowerCase();
-          if (unit === "مليون" || unit === "ملايين" || (unit === "م" && n > 0 && n < 100)) n *= 1000000;
-          else if (unit === "الف" || unit === "الاف" || unit === "ألف" || unit === "آلاف" || unit === "k") n *= 1000;
-          else if (n >= 1 && n <= 150 && /(?:^|\s)\d+(?:\.\d+)?(?:\s|$)/.test(norm)) {
-            n *= 1000;
-          }
-          amount = Math.round(n);
+        const numRe = /(\d{1,3}(?:[,،]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*([^\s.,،!?؟]+))?/gi;
+        const candidates = [];
+        let m;
+        while ((m = numRe.exec(norm)) !== null) {
+          const rawNum = m[1];
+          const nextWord = (m[2] || "").toLowerCase();
+          const n = /^\d{1,3}(?:[,،]\d{3})+$/.test(rawNum)
+            ? Number(rawNum.replace(/[,،]/g, ""))
+            : Number(rawNum.replace(/[,،]/g, "."));
+          if (!Number.isFinite(n) || n <= 0) continue;
+
+          if (nextWord && SMART_QTY_WORDS.has(nextWord)) continue;
+
+          const isMil = nextWord === "مليون" || nextWord === "ملايين" || (nextWord === "م" && n > 0 && n < 100);
+          const isThou = nextWord === "الف" || nextWord === "الاف" || nextWord === "k";
+          const isDinar = nextWord === "دينار" || nextWord === "دنانير" || nextWord === "د.ع" || nextWord === "دع" || nextWord === "عراقي";
+          const hasCurrencyUnit = isMil || isThou || isDinar;
+          let val = n;
+          if (isMil) val = n * 1000000;
+          else if (isThou) val = n * 1000;
+          candidates.push({
+            rawNum,
+            val: Math.round(val),
+            hasCurrencyUnit,
+            priority: hasCurrencyUnit ? 2 : 1
+          });
+        }
+        if (candidates.length) {
+          candidates.sort((a, b) => (b.priority - a.priority) || (b.val - a.val));
+          const best = candidates[0];
+          amount = best.val;
+          hasUnit = best.hasCurrencyUnit;
+          matchedRawNum = best.rawNum;
           const rawAscii = normalizeDigits(raw);
-          const escNum = rawNum.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          rest = rawAscii.replace(new RegExp(escNum + "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|عراقي|k|م)(?=\\s|$|[.,،]))?", "i"), " ").replace(/\s+/g, " ").trim();
+          const escNum = best.rawNum.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const unitRe = best.hasCurrencyUnit
+            ? "(?:\\s*(?:مليون|ملايين|ألف|آلاف|الف|الاف|د\\.?ع|دينار|دنانير|عراقي|k|م)(?=\\s|$|[.,،]))?"
+            : "(?:\\s*(?:د\\.?ع|دينار|دنانير|عراقي)(?=\\s|$|[.,،]))?";
+          rest = rawAscii.replace(new RegExp("(?<!\\d)" + escNum + unitRe, "i"), " ").replace(/\s+/g, " ").trim();
         }
       }
 
@@ -2593,6 +2787,7 @@
         const spoken = parseArabicSpokenAmount(raw);
         if (spoken && spoken.amount > 0) {
           amount = spoken.amount;
+          hasUnit = spoken.amount >= 1000;
           rest = spoken.note;
         }
       }
@@ -2602,7 +2797,7 @@
         return nw && !AR_VOICE_FILLERS.has(nw);
       }).join(" ");
       rest = rest.replace(/^[-:•،,\s]+|[-:•،,\s]+$/g, "").trim();
-      return { amount, note: rest };
+      return { amount, note: rest, hasUnit, matchedRawNum };
     }
 
     function predictCategory(text, amount) {
@@ -2681,18 +2876,53 @@
     function onSmartInputChange() {
       const raw = document.getElementById("smart-input").value.trim();
       const prevEl = document.getElementById("smart-preview");
-      if (!raw) { smartParsedDraft = null; smartManualCatId = null; prevEl.classList.add("hidden"); return; }
+      const xBtn = document.getElementById("smart-x1000-btn");
+      if (!raw) {
+        smartParsedDraft = null; smartManualCatId = null;
+        prevEl.classList.add("hidden");
+        if (xBtn) xBtn.classList.add("hidden");
+        return;
+      }
       const parsed = parseSmartExpenseText(raw);
-      if (!parsed || (!parsed.amount && !parsed.note)) { prevEl.classList.add("hidden"); return; }
+      if (!parsed || (!parsed.amount && !parsed.note)) {
+        prevEl.classList.add("hidden");
+        if (xBtn) xBtn.classList.add("hidden");
+        return;
+      }
       const pred = predictCategory(parsed.note || raw, parsed.amount);
       const chosenCatId = smartManualCatId || pred.catId;
       const cat = getCategory(chosenCatId);
-      smartParsedDraft = { amount: parsed.amount, note: parsed.note || cat.name, catId: chosenCatId, type: cat.defaultType, pred };
+      smartParsedDraft = {
+        amount: parsed.amount,
+        note: parsed.note || cat.name,
+        catId: chosenCatId,
+        type: cat.defaultType,
+        pred,
+        hasUnit: !!parsed.hasUnit,
+        matchedRawNum: parsed.matchedRawNum || ""
+      };
       document.getElementById("smart-prev-badge").textContent = `🤖 ${cat.icon} ${cat.name} (${cat.defaultType === "essential" ? "أساسي" : "كماليات"}) • دقة ${pred.confidence}`;
       document.getElementById("smart-prev-amount").textContent = parsed.amount > 0 ? fmtIQD(parsed.amount) : "أدخل المبلغ...";
       document.getElementById("smart-prev-note").textContent = parsed.note ? `• «${parsed.note}» (${pred.reason})` : `• (${pred.reason})`;
+      if (xBtn) {
+        const showX = parsed.amount >= 1 && parsed.amount <= 999 && !parsed.hasUnit;
+        xBtn.classList.toggle("hidden", !showX);
+      }
       populateSmartOverrideSelect(chosenCatId);
       prevEl.classList.remove("hidden");
+    }
+    function multiplySmartInputBy1000() {
+      const inp = document.getElementById("smart-input");
+      if (!inp || !smartParsedDraft || !smartParsedDraft.amount) return;
+      const targetVal = String(Math.round(smartParsedDraft.amount * 1000));
+      const rawAscii = normalizeDigits(inp.value);
+      if (smartParsedDraft.matchedRawNum) {
+        const esc = smartParsedDraft.matchedRawNum.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        inp.value = rawAscii.replace(new RegExp("(?<!\\d)" + esc + "(?!\\d)"), targetVal);
+      } else {
+        inp.value = `${targetVal} ${smartParsedDraft.note || ""}`.trim();
+      }
+      onSmartInputChange();
     }
     function onSmartCatOverride() {
       const sel = document.getElementById("smart-cat-override");
@@ -3361,10 +3591,13 @@
         const pageObj = 3 + i * 3;
         const contentObj = 4 + i * 3;
         const imgObj = 5 + i * 3;
-        const contentStr = `q\n595.28 0 0 841.89 0 0 cm\n/Im${i} Do\nQ\n`;
+        const isLandscape = pg.width > pg.height;
+        const ptW = isLandscape ? 841.89 : 595.28;
+        const ptH = isLandscape ? 595.28 : 841.89;
+        const contentStr = `q\n${ptW} 0 0 ${ptH} 0 0 cm\n/Im${i} Do\nQ\n`;
 
         offsets[pageObj] = pos;
-        pushStr(`${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im${i} ${imgObj} 0 R >> >> /Contents ${contentObj} 0 R >>\nendobj\n`);
+        pushStr(`${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im${i} ${imgObj} 0 R >> >> /Contents ${contentObj} 0 R >>\nendobj\n`);
 
         offsets[contentObj] = pos;
         pushStr(`${contentObj} 0 obj\n<< /Length ${contentStr.length} >>\nstream\n${contentStr}endstream\nendobj\n`);
@@ -3833,7 +4066,9 @@
     }
 
     function buildDirectPdfBlob(r) {
-      const W = 1240, H = 1754, M = 64, INNER_W = W - M * 2;
+      const isLandscape = document.getElementById("rep-print-orient")?.value === "landscape";
+      const isSummaryOnly = document.getElementById("rep-print-detail")?.value === "summary";
+      const W = isLandscape ? 1754 : 1240, H = isLandscape ? 1240 : 1754, M = 64, INNER_W = W - M * 2;
       const FONT = 'Tahoma, "Segoe UI", system-ui, Arial, sans-serif';
       const includeAi = !!document.getElementById("rep-include-ai")?.checked;
       const ai = includeAi ? buildAiReportAnalysis(r) : null;
@@ -4063,40 +4298,42 @@
       }
       y += 24;
 
-      // Detailed Transactions Table
-      const txCols = [
-        { label: "التاريخ", w: INNER_W * 0.15 },
-        { label: "القسم", w: INNER_W * 0.22 },
-        { label: "النوع", w: INNER_W * 0.12 },
-        { label: "المبلغ", w: INNER_W * 0.18 },
-        { label: "الملاحظة", w: INNER_W * 0.33 }
-      ];
-      if (y + 120 > H - 85) { ({ ctx } = newPage()); y = 60; }
-      y = drawSectionTitle(ctx, `3. جدول العمليات التفصيلي (${r.txs.length} عملية)`, y);
-      y = drawTableHeader(ctx, txCols, y, 42);
-      if (r.txs.length) {
-        r.txs.forEach((t, idx) => {
-          if (y + 38 > H - 85) {
-            ({ ctx } = newPage());
-            y = 60;
-            ctx.fillStyle = "#475569";
-            ctx.font = `bold 18px ${FONT}`;
-            ctx.textAlign = "right";
-            ctx.fillText(`تابع: جدول العمليات التفصيلي (${r.scopeLabel})`, W - M, y + 12);
-            y += 30;
-            y = drawTableHeader(ctx, txCols, y, 42);
-          }
-          const c = getCategory(t.category);
-          y = drawTableRow(ctx, txCols, [
-            t.date,
-            c.name,
-            t.type === "essential" ? "أساسي" : "كماليات",
-            fmtIQD(t.amount),
-            t.note || "-"
-          ], y, 38, idx % 2 === 1);
-        });
-      } else {
-        y = drawTableRow(ctx, txCols, ["-", "لا توجد عمليات", "-", "-", "-"], y, 40, false);
+      // Detailed Transactions Table (omitted in summary-only mode)
+      if (!isSummaryOnly) {
+        const txCols = [
+          { label: "التاريخ", w: INNER_W * 0.15 },
+          { label: "القسم", w: INNER_W * 0.22 },
+          { label: "النوع", w: INNER_W * 0.12 },
+          { label: "المبلغ", w: INNER_W * 0.18 },
+          { label: "الملاحظة", w: INNER_W * 0.33 }
+        ];
+        if (y + 120 > H - 85) { ({ ctx } = newPage()); y = 60; }
+        y = drawSectionTitle(ctx, `3. جدول العمليات التفصيلي (${r.txs.length} عملية)`, y);
+        y = drawTableHeader(ctx, txCols, y, 42);
+        if (r.txs.length) {
+          r.txs.forEach((t, idx) => {
+            if (y + 38 > H - 85) {
+              ({ ctx } = newPage());
+              y = 60;
+              ctx.fillStyle = "#475569";
+              ctx.font = `bold 18px ${FONT}`;
+              ctx.textAlign = "right";
+              ctx.fillText(`تابع: جدول العمليات التفصيلي (${r.scopeLabel})`, W - M, y + 12);
+              y += 30;
+              y = drawTableHeader(ctx, txCols, y, 42);
+            }
+            const c = getCategory(t.category);
+            y = drawTableRow(ctx, txCols, [
+              t.date,
+              c.name,
+              t.type === "essential" ? "أساسي" : "كماليات",
+              fmtIQD(t.amount),
+              t.note || "-"
+            ], y, 38, idx % 2 === 1);
+          });
+        } else {
+          y = drawTableRow(ctx, txCols, ["-", "لا توجد عمليات", "-", "-", "-"], y, 40, false);
+        }
       }
 
       // Stamp page footers
@@ -4110,7 +4347,7 @@
         pctx.font = `16px ${FONT}`;
         pctx.textAlign = "center";
         pctx.fillText(`${appName}  |  صفحة ${i + 1} من ${totalP}`, W / 2, H - 30);
-        return { bytes: dataUrlToUint8Array(canvas.toDataURL("image/jpeg", 0.90)), width: W, height: H };
+        return { bytes: dataUrlToUint8Array(canvas.toDataURL("image/jpeg", 0.82)), width: W, height: H };
       });
 
       return assembleJpegPagesToPdfBlob(pageJpegs);
@@ -4335,36 +4572,62 @@
 
     function filterCategoryAndGo(catId) { document.getElementById("tx-filter-cat").value = catId; document.getElementById("tx-filter-type").value = "all"; switchTab("transactions"); }
     function filterMicroAndGo() { document.getElementById("tx-filter-cat").value = "all"; document.getElementById("tx-filter-type").value = "micro"; switchTab("transactions"); }
-    function clearTxFilters() { document.getElementById("tx-search").value = ""; document.getElementById("tx-filter-cat").value = "all"; document.getElementById("tx-filter-type").value = "all"; document.getElementById("tx-sort").value = "date_desc"; renderTransactions(); }
+    function clearTxFilters() {
+      document.getElementById("tx-search").value = "";
+      document.getElementById("tx-filter-cat").value = "all";
+      document.getElementById("tx-filter-type").value = "all";
+      document.getElementById("tx-sort").value = "date_desc";
+      const allChk = document.getElementById("tx-search-all-months");
+      if (allChk) allChk.checked = false;
+      renderTransactions();
+    }
 
     // =========================================================================
     // TAB 2: TRANSACTIONS & TAB 3: BUDGETS
     // =========================================================================
     function renderTransactions() {
-      const m = getMonthRead(currentMonth);
+      const allMonths = !!document.getElementById("tx-search-all-months")?.checked;
       const q = normalizeArabic(document.getElementById("tx-search").value || "");
       const fCat = document.getElementById("tx-filter-cat").value, fType = document.getElementById("tx-filter-type").value, sort = document.getElementById("tx-sort").value;
       const microLimit = state.settings.microLimit;
-      const filtered = m.transactions.filter(t => {
+
+      let sourceTxs = [];
+      if (allMonths) {
+        const keys = Object.keys(state.months || {}).sort().reverse();
+        keys.forEach(mk => {
+          const mm = state.months[mk];
+          if (mm && Array.isArray(mm.transactions)) {
+            mm.transactions.forEach(t => sourceTxs.push({ ...t, _mk: mk }));
+          }
+        });
+      } else {
+        const m = getMonthRead(currentMonth);
+        sourceTxs = m.transactions.map(t => ({ ...t, _mk: currentMonth }));
+      }
+
+      const filtered = sourceTxs.filter(t => {
         const cat = getCategory(t.category);
         if (fCat !== "all" && t.category !== fCat) return false;
         if (fType === "essential" && t.type !== "essential") return false;
         if (fType === "luxury" && t.type !== "luxury") return false;
         if (fType === "micro" && t.amount > microLimit) return false;
         if (fType === "mismatch" && t.type === cat.defaultType) return false;
-        if (q && !normalizeArabic(`${t.note} ${cat.name} ${t.amount} ${t.date} ${t.approvedFrom || ""}`).includes(q)) return false;
+        if (q && !normalizeArabic(`${t.note} ${cat.name} ${t.amount} ${t.date} ${formatMonthLabel(t._mk)} ${t.approvedFrom || ""}`).includes(q)) return false;
         return true;
       });
       filtered.sort((a, b) => sort === "date_desc" ? (b.date.localeCompare(a.date) || b.createdAt - a.createdAt) : sort === "date_asc" ? (a.date.localeCompare(b.date) || a.createdAt - b.createdAt) : sort === "amount_desc" ? b.amount - a.amount : a.amount - b.amount);
-      document.getElementById("btn-clear-filters").classList.toggle("hidden", !(q || fCat !== "all" || fType !== "all"));
-      document.getElementById("tx-summary-count").textContent = `عرض ${filtered.length} من أصل ${m.transactions.length} عملية`;
+      document.getElementById("btn-clear-filters").classList.toggle("hidden", !(q || fCat !== "all" || fType !== "all" || allMonths));
+      document.getElementById("tx-summary-count").textContent = allMonths
+        ? `عرض ${filtered.length} من أصل ${sourceTxs.length} عملية (كل الأشهر)`
+        : `عرض ${filtered.length} من أصل ${sourceTxs.length} عملية`;
       document.getElementById("tx-summary-total").textContent = `المجموع: ${fmtIQD(filtered.reduce((s, t) => s + t.amount, 0))}`;
 
       const list = document.getElementById("tx-list");
-      if (!filtered.length) { list.innerHTML = `<div class="card" style="text-align:center;padding:28px"><p style="font-weight:700">لا توجد عمليات مطابقة</p><p class="muted" style="margin-top:4px">${m.transactions.length ? "جرّب مسح الفلاتر." : "أضف أول عملية صرف لهذا الشهر."}</p></div>`; return; }
+      if (!filtered.length) { list.innerHTML = `<div class="card" style="text-align:center;padding:28px"><p style="font-weight:700">لا توجد عمليات مطابقة</p><p class="muted" style="margin-top:4px">${sourceTxs.length ? "جرّب مسح الفلاتر." : "أضف أول عملية صرف لهذا الشهر."}</p></div>`; return; }
       list.innerHTML = filtered.map(t => {
         const cat = getCategory(t.category), mismatch = t.type !== cat.defaultType, isMicro = t.amount <= microLimit;
-        return `<div class="tx-item"><div class="row min-w-0"><div class="icon-box" style="background:${cat.color}22">${cat.icon}</div><div class="min-w-0"><div class="row wrap" style="gap:6px"><strong class="truncate">${escapeHtml(t.note || cat.name)}</strong><span class="pill">${t.type === "essential" ? "أساسي" : "كماليات"}</span>${isMicro ? `<span class="pill">نثريات</span>` : ""}${t.approvedFrom ? `<span class="pill">💐 ${escapeHtml(t.approvedFrom)}</span>` : ""}${mismatch ? `<span class="pill pill-warn">⚠️ تعارض نوع</span>` : ""}</div><p class="muted truncate" style="margin-top:2px">${escapeHtml(cat.name)} • <span class="tabular">${t.date}</span></p></div></div><div class="row" style="flex-shrink:0"><strong class="tabular secret-num">${fmtIQD(t.amount)}</strong><button onclick="openTxModal('${t.id}')" class="btn-ghost" title="تعديل">✏️</button><button onclick="deleteTransaction('${t.id}')" class="btn-ghost" title="حذف">🗑️</button></div></div>`;
+        const monthBadge = allMonths ? `<span class="pill" style="background:var(--primary-soft);color:var(--primary)">📅 ${escapeHtml(formatMonthLabel(t._mk))}</span>` : "";
+        return `<div class="tx-item"><div class="row min-w-0"><div class="icon-box" style="background:${cat.color}22">${cat.icon}</div><div class="min-w-0"><div class="row wrap" style="gap:6px"><strong class="truncate">${escapeHtml(t.note || cat.name)}</strong>${monthBadge}<span class="pill">${t.type === "essential" ? "أساسي" : "كماليات"}</span>${isMicro ? `<span class="pill">نثريات</span>` : ""}${t.approvedFrom ? `<span class="pill">💐 ${escapeHtml(t.approvedFrom)}</span>` : ""}${mismatch ? `<span class="pill pill-warn">⚠️ تعارض نوع</span>` : ""}</div><p class="muted truncate" style="margin-top:2px">${escapeHtml(cat.name)} • <span class="tabular">${t.date}</span></p></div></div><div class="row" style="flex-shrink:0"><strong class="tabular secret-num">${fmtIQD(t.amount)}</strong><button onclick="openTxModal('${t.id}','${t._mk}')" class="btn-ghost" title="تعديل">✏️</button><button onclick="deleteTransaction('${t.id}','${t._mk}')" class="btn-ghost" title="حذف">🗑️</button></div></div>`;
       }).join("");
     }
 
@@ -4396,11 +4659,18 @@
     // =========================================================================
     // TAB 4: MONTH-TO-MONTH COMPARISON (NEW!)
     // =========================================================================
+    let cmpMonthAManual = false;
+    let cmpMonthBManual = false;
+    function onCompareMonthChange(which) {
+      if (which === "a") cmpMonthAManual = true;
+      else if (which === "b") cmpMonthBManual = true;
+      renderCompare();
+    }
     function renderCompare() {
       const inpA = document.getElementById("cmp-month-a");
       const inpB = document.getElementById("cmp-month-b");
-      if (!/^\d{4}-\d{2}$/.test(inpA.value || "")) inpA.value = currentMonth;
-      if (!/^\d{4}-\d{2}$/.test(inpB.value || "")) inpB.value = shiftMonthKey(inpA.value, -1);
+      if (!cmpMonthAManual || !/^\d{4}-\d{2}$/.test(inpA.value || "")) inpA.value = currentMonth;
+      if (!cmpMonthBManual || !/^\d{4}-\d{2}$/.test(inpB.value || "")) inpB.value = shiftMonthKey(inpA.value, -1);
       const mkA = inpA.value, mkB = inpB.value;
       const mA = getMonthRead(mkA), mB = getMonthRead(mkB);
 
@@ -4613,6 +4883,10 @@
       document.getElementById("gm-title").textContent = type === "deposit" ? `إيداع في: ${g.name}` : `سحب من: ${g.name}`;
       document.getElementById("gm-amount").value = "";
       document.getElementById("gm-note").value = "";
+      const logWrap = document.getElementById("gm-log-tx-wrap");
+      const logChk = document.getElementById("gm-log-tx");
+      if (logWrap) logWrap.classList.toggle("hidden", type !== "deposit");
+      if (logChk) logChk.checked = false;
       openDialog("goal-move-modal");
     }
     function submitGoalMove(e) {
@@ -4621,11 +4895,29 @@
       const type = document.getElementById("gm-type").value;
       const amt = Math.round(parseFlexNumber(document.getElementById("gm-amount").value));
       if (!amt || amt <= 0) { showToast("يرجى إدخال المبلغ بشكل صحيح"); document.getElementById("gm-amount").focus(); return; }
+      const noteTxt = document.getElementById("gm-note").value.trim();
+      const todayIso = getLocalDateISO();
       g.saved = type === "deposit" ? g.saved + amt : Math.max(0, g.saved - amt);
       if (!Array.isArray(g.history)) g.history = [];
-      g.history.push({ date: getLocalDateISO(), amount: amt, type, note: document.getElementById("gm-note").value.trim() });
+      g.history.push({ date: todayIso, amount: amt, type, note: noteTxt });
+      let loggedTx = false;
+      if (type === "deposit" && document.getElementById("gm-log-tx")?.checked) {
+        const tm = getLocalMonthKey();
+        const txDate = tm === currentMonth ? todayIso : `${currentMonth}-01`;
+        const saveCat = state.categories.find(c => c.id === "saving" || c.id === "savings" || c.id === "misc") || state.categories[0];
+        ensureMonthWrite(currentMonth).transactions.push({
+          id: genId("tx"),
+          amount: amt,
+          category: saveCat.id,
+          type: "essential",
+          date: txDate,
+          note: noteTxt ? `إيداع هدف: ${g.name} — ${noteTxt}` : `إيداع هدف: ${g.name}`,
+          createdAt: Date.now()
+        });
+        loggedTx = true;
+      }
       saveState(); closeDialog("goal-move-modal"); renderAll();
-      showToast(type === "deposit" ? `تم إيداع ${fmtIQD(amt)} في الهدف` : `تم سحب ${fmtIQD(amt)}`);
+      showToast(type === "deposit" ? (loggedTx ? `تم إيداع ${fmtIQD(amt)} في الهدف وتسجيله بحركة الشهر ✅` : `تم إيداع ${fmtIQD(amt)} في الهدف`) : `تم سحب ${fmtIQD(amt)}`);
     }
     function deleteGoal(id) {
       const idx = state.goals.findIndex(g => g.id === id);
@@ -4765,7 +5057,7 @@
         const mk = date.slice(0, 7);
         const debtCat = state.categories.find(c => c.id === "debt") || state.categories[0];
         ensureMonthWrite(mk).transactions.push({
-          id: genId("tx"), amount: amt, category: debtCat.id, type: debtCat.defaultType, date, note: d.name, createdAt: Date.now()
+          id: genId("tx"), amount: amt, category: debtCat.id, type: debtCat.defaultType, date, note: d.name, debtId: d.id, createdAt: Date.now()
         });
       }
       saveState(); closeDialog("debt-pay-modal"); renderAll();
@@ -4789,8 +5081,7 @@
       const recTitle = String(rec.title || "").trim();
       return m.transactions.some(t =>
         (t.recurringId && t.recurringId === rec.id) ||
-        (recTitle && t.note && t.note.trim() === recTitle) ||
-        (t.category === rec.category && t.amount === rec.amount && (!t.note || t.note.trim() === recTitle))
+        (recTitle && t.note && t.note.trim() === recTitle)
       );
     }
     function getPendingRecurring(mk) { return state.recurring.filter(r => !isRecurringApplied(r, mk)); }
@@ -4808,10 +5099,11 @@
         return `<div class="card between"><div class="row min-w-0"><span class="icon-box" style="background:${cat.color}22">${escapeHtml(cat.icon)}</span><div class="min-w-0"><p class="truncate" style="font-weight:700">${escapeHtml(r.title)}</p><p class="muted">${escapeHtml(cat.name)} • يوم ${r.dayOfMonth} من كل شهر</p><p class="tabular secret-num" style="font-weight:800;font-size:13px;margin-top:2px">${fmtIQD(r.amount)}</p></div></div><div class="col" style="align-items:flex-end;gap:6px;flex-shrink:0">${applied ? `<span class="pill pill-ok">✓ مضاف للشهر</span>` : `<button onclick="applySingleRecurring('${r.id}')" class="btn btn-primary">+ أضف لـ ${currentMonth}</button>`}<div class="row" style="gap:4px"><button onclick="openRecModal('${r.id}')" class="btn-ghost">تعديل</button><button onclick="deleteRecurring('${r.id}')" class="btn-danger">حذف</button></div></div></div>`;
       }).join("");
     }
-    function applySingleRecurring(recId) {
-      const rec = state.recurring.find(r => r.id === recId); if (!rec || isRecurringApplied(rec, currentMonth)) return;
-      const m = ensureMonthWrite(currentMonth), cat = getCategory(rec.category);
-      m.transactions.push({ id: genId("tx"), amount: rec.amount, category: rec.category, type: cat.defaultType, date: getClampedRecurringDate(currentMonth, rec.dayOfMonth), note: rec.title, recurringId: rec.id, createdAt: Date.now() });
+    function applySingleRecurring(recId, targetMk) {
+      const mk = (targetMk && isValidMonthKey(targetMk)) ? targetMk : currentMonth;
+      const rec = state.recurring.find(r => r.id === recId); if (!rec || isRecurringApplied(rec, mk)) return;
+      const m = ensureMonthWrite(mk), cat = getCategory(rec.category);
+      m.transactions.push({ id: genId("tx"), amount: rec.amount, category: rec.category, type: cat.defaultType, date: getClampedRecurringDate(mk, rec.dayOfMonth), note: rec.title, recurringId: rec.id, createdAt: Date.now() });
       saveState(); renderAll(); showToast(`تمت إضافة «${rec.title}»`);
     }
     function applyAllRecurring() {
@@ -5138,8 +5430,8 @@
       saveState(); renderAll(); showToast("تم حفظ الإعدادات ✅");
     }
     async function exportJSON() {
-      const filename = `sarfiyati-v4-backup-${getLocalDateISO()}.json`;
-      const jsonText = JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, null, 2);
+      const filename = `sarfiyati-v5-backup-${getLocalDateISO()}.json`;
+      const jsonText = JSON.stringify(buildFullBackupObject(), null, 2);
       const blob = new Blob([jsonText], { type: "application/json" });
       await saveBlobToDevice(blob, filename, jsonText);
       recordExternalBackup("JSON");
@@ -5154,7 +5446,7 @@
       showToast("تم تصدير جدول الشهر CSV في التنزيلات");
     }
     function encodeFullBackupCode() {
-      const payload = JSON.stringify({ ...clone(state), version: 3, exportedAt: new Date().toISOString() });
+      const payload = JSON.stringify(buildFullBackupObject());
       const bytes = new TextEncoder().encode(payload);
       return "SARFIYATI_BACKUP_V1:" + bytesToB64(bytes);
     }
@@ -5256,6 +5548,7 @@
         }
         if (!p || !Array.isArray(p.categories) || typeof p.months !== "object") throw new Error("bad");
         state = normalizeData(p);
+        restoreBackupExtras(p);
         currentMonth = pickInitialMonth(state);
         healthBannerDismissed = false;
         saveState({ forceOverwriteVault: true });
@@ -5345,7 +5638,8 @@
     function resetToOriginalBackup() { confirmWipeAll(); }
 
     // Transactions, Income, Categories, Recurring Modals
-    function openTxModal(txId) {
+    let txEditSourceMonth = "";
+    function openTxModal(txId, txMk) {
       populateCategorySelects();
       const form = document.getElementById("tx-form"); form.reset();
       txCategoryManuallyPicked = !!txId;
@@ -5354,8 +5648,10 @@
       document.getElementById("tx-id").value = txId || "";
       document.getElementById("tx-approve-ref").value = "";
       document.getElementById("tx-submit-btn").textContent = "حفظ العملية";
+      const srcMk = (txMk && isValidMonthKey(txMk)) ? txMk : currentMonth;
+      txEditSourceMonth = txId ? srcMk : "";
       if (txId) {
-        const tx = getMonthRead(currentMonth).transactions.find(t => t.id === txId); if (!tx) return;
+        const tx = getMonthRead(srcMk).transactions.find(t => t.id === txId); if (!tx) return;
         document.getElementById("tx-modal-title").textContent = "تعديل عملية صرف";
         document.getElementById("tx-amount").value = tx.amount;
         document.getElementById("tx-category").value = state.categories.some(c => c.id === tx.category) ? tx.category : state.categories[0].id;
@@ -5406,14 +5702,16 @@
         cleanupEmptyBatches();
         showToast("تمت الموافقة وحفظ العملية المعدّلة ✅");
       } else if (id) {
-        const old = getMonthRead(currentMonth), idx = old.transactions.findIndex(t => t.id === id);
+        const srcMk = (txEditSourceMonth && isValidMonthKey(txEditSourceMonth)) ? txEditSourceMonth : currentMonth;
+        const old = getMonthRead(srcMk), idx = old.transactions.findIndex(t => t.id === id);
         let movedMonth = false;
         if (idx >= 0) {
           const orig = old.transactions[idx];
           const updated = { ...orig, amount, category, type, date, note, createdAt: orig.createdAt, updatedAt: Date.now() };
-          if (targetMonth === currentMonth) state.months[currentMonth].transactions[idx] = updated;
-          else { state.months[currentMonth].transactions.splice(idx, 1); ensureMonthWrite(targetMonth).transactions.push(updated); movedMonth = true; }
+          if (targetMonth === srcMk) state.months[srcMk].transactions[idx] = updated;
+          else { state.months[srcMk].transactions.splice(idx, 1); ensureMonthWrite(targetMonth).transactions.push(updated); movedMonth = true; }
         }
+        txEditSourceMonth = "";
         showToast(movedMonth ? `تم تحديث ونقل العملية إلى ${formatMonthLabel(targetMonth)} ✅` : "تم تحديث العملية ✅");
       } else {
         ensureMonthWrite(targetMonth).transactions.push({ id: genId("tx"), amount, category, type, date, note, createdAt: Date.now() });
@@ -5421,17 +5719,44 @@
       }
       saveState(); closeDialog("tx-modal"); renderAll();
     }
-    function deleteTransaction(id) {
-      const mk = currentMonth;
+    function deleteTransaction(id, txMk) {
+      const mk = (txMk && isValidMonthKey(txMk)) ? txMk : currentMonth;
       const m = state.months[mk]; if (!m) return;
       const idx = m.transactions.findIndex(t => t.id === id);
       if (idx < 0) return;
       const removed = clone(m.transactions[idx]);
       m.transactions.splice(idx, 1);
+
+      let debtRollback = null;
+      if (removed.debtId) {
+        const debt = state.debts.find(d => d.id === removed.debtId);
+        if (debt) {
+          const prevPaid = debt.paid;
+          const prevHistory = clone(Array.isArray(debt.history) ? debt.history : []);
+          debt.paid = Math.max(0, debt.paid - removed.amount);
+          if (Array.isArray(debt.history)) {
+            let hIdx = debt.history.findIndex(h => h.amount === removed.amount && h.date === removed.date);
+            if (hIdx < 0) hIdx = debt.history.findIndex(h => h.amount === removed.amount);
+            if (hIdx >= 0) debt.history.splice(hIdx, 1);
+          }
+          debtRollback = { debtId: debt.id, prevPaid, prevHistory };
+        }
+      }
+
       saveState(); renderAll();
-      showToast(`تم حذف العملية (${fmtIQD(removed.amount)})`, () => {
+      const msg = debtRollback
+        ? `تم حذف العملية (${fmtIQD(removed.amount)}) وتحديث سجل الدين`
+        : `تم حذف العملية (${fmtIQD(removed.amount)})`;
+      showToast(msg, () => {
         const target = ensureMonthWrite(mk);
         target.transactions.splice(Math.min(idx, target.transactions.length), 0, removed);
+        if (debtRollback) {
+          const debt = state.debts.find(d => d.id === debtRollback.debtId);
+          if (debt) {
+            debt.paid = debtRollback.prevPaid;
+            debt.history = debtRollback.prevHistory;
+          }
+        }
         saveState(); renderAll(); showToast("تم التراجع واستعادة العملية ✅");
       });
     }
@@ -5499,6 +5824,10 @@
       if (used > 0) { showToast(`لا يمكن الحذف لوجود ${used} عمليات مرتبطة به`); return; }
       const usedRec = state.recurring.filter(r => r.category === id).length;
       if (usedRec > 0) { showToast(`لا يمكن الحذف لوجود ${usedRec} مصاريف ثابتة مرتبطة به`); return; }
+      const usedPending = (state.pendingApprovals || []).reduce((s, b) => s + (Array.isArray(b.items) ? b.items.filter(it => it.category === id && it.status === "pending").length : 0), 0);
+      if (usedPending > 0) { showToast(`لا يمكن الحذف لوجود ${usedPending} طلبات موافقة معلّقة مرتبطة به`); return; }
+      const usedDrafts = (state.spouseDrafts || []).filter(d => d.category === id).length;
+      if (usedDrafts > 0) { showToast(`لا يمكن الحذف لوجود ${usedDrafts} مسودات زوجة مرتبطة به`); return; }
       state.categories = state.categories.filter(c => c.id !== id);
       for (const m of Object.values(state.months)) {
         if (m.budgets && Object.prototype.hasOwnProperty.call(m.budgets, id)) delete m.budgets[id];
@@ -5681,13 +6010,26 @@
       if (p1 !== p2) { err.textContent = "الرمزان غير متطابقين"; err.classList.remove("hidden"); return; }
       const salt = bytesToB64(randBytes(16));
       try { localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash: hashPinSync(p1, salt) })); } catch {}
+      mirrorStateToIndexedDB(JSON.stringify(state));
       closeDialog("pin-modal"); updatePinUI(); showToast("تم تفعيل القفل برمز سري 🔒");
     }
     function removePin() {
       try { localStorage.removeItem(PIN_KEY); } catch {}
       document.documentElement.removeAttribute("data-pin-locked");
+      mirrorStateToIndexedDB(JSON.stringify(state));
       updatePinUI(); showToast("تم إلغاء القفل");
     }
+    let pinHiddenAt = 0;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        pinHiddenAt = Date.now();
+      } else if (document.visibilityState === "visible") {
+        if (pinHiddenAt && (Date.now() - pinHiddenAt) > 3 * 60 * 1000 && getStoredPin()) {
+          lockAppNow();
+        }
+        pinHiddenAt = 0;
+      }
+    });
     function lockAppNow() {
       if (!getStoredPin()) return;
       document.documentElement.setAttribute("data-pin-locked", "1");
@@ -5735,7 +6077,7 @@
       err.classList.add("hidden");
       if (password.length < 4) { err.textContent = "كلمة المرور يجب أن تكون 4 أحرف على الأقل"; err.classList.remove("hidden"); return; }
       try {
-        const env = await encryptBackupPayload({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, password);
+        const env = await encryptBackupPayload(buildFullBackupObject(), password);
         const filename = `sarfiyati-encrypted-${getLocalDateISO()}.json`;
         const blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json;charset=utf-8" });
         await shareBlobOrFallback(blob, filename, "نسخة احتياطية مشفّرة — صرفياتي", "نسخة مشفّرة AES-256 لبيانات تطبيق صرفياتي");
@@ -5754,7 +6096,7 @@
       if (password.length < 4) { err.textContent = "كلمة المرور يجب أن تكون 4 أحرف على الأقل"; err.classList.remove("hidden"); return; }
       if (mode === "export") {
         try {
-          const env = await encryptBackupPayload({ ...clone(state), version: 3, exportedAt: new Date().toISOString() }, password);
+          const env = await encryptBackupPayload(buildFullBackupObject(), password);
           const filename = `sarfiyati-encrypted-${getLocalDateISO()}.json`;
           const jsonText = JSON.stringify(env, null, 2);
           const blob = new Blob([jsonText], { type: "application/json" });
@@ -5769,7 +6111,7 @@
         if (!env) { const f = document.getElementById("crypto-file-input").files?.[0]; if (!f) { err.textContent = "اختر الملف أولاً"; err.classList.remove("hidden"); return; } env = JSON.parse(String(await f.text()).replace(/^\uFEFF/, "")); }
         const dec = await decryptBackupPayload(env, password);
         if (!dec || !Array.isArray(dec.categories) || typeof dec.months !== "object") throw new Error("invalid");
-        state = normalizeData(dec); currentMonth = pickInitialMonth(state); healthBannerDismissed = false; pendingEncryptedEnvelope = null;
+        state = normalizeData(dec); restoreBackupExtras(dec); currentMonth = pickInitialMonth(state); healthBannerDismissed = false; pendingEncryptedEnvelope = null;
         saveState({ forceOverwriteVault: true }); recordExternalBackup("استيراد مشفّر"); closeDialog("crypto-modal"); renderAll(); showToast("تم فك التشفير والاستيراد بنجاح 🔓");
       } catch { err.textContent = "كلمة المرور غير صحيحة أو الملف غير صالح"; err.classList.remove("hidden"); }
     }
@@ -5989,19 +6331,145 @@
       out = out.replace(/(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*(")/, (_, p1, p2) => `${p1}${safeName}${p2}`);
       return out;
     }
+    function formatFileSizeKb(bytes) {
+      const kb = Math.max(1, bytes / 1024);
+      return kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${Math.round(kb)} KB`;
+    }
+    function renderSourceExportStatus(info) {
+      const box = document.getElementById("src-export-status");
+      if (!box) return;
+      const nowTime = new Date().toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const borderCol = info.isError ? "var(--error)" : (info.mode === "clipboard" ? "var(--primary)" : "var(--success)");
+      const pillCls = info.isError ? "pill pill-err" : (info.mode === "clipboard" ? "pill" : "pill pill-ok");
+      box.style.borderInlineStartColor = borderCol;
+      box.innerHTML = `
+        <div class="between wrap" style="gap:6px">
+          <strong style="font-size:12.5px">${escapeHtml(info.title || "")}</strong>
+          <span class="${pillCls}">${escapeHtml(info.statusLabel || "")}</span>
+        </div>
+        ${info.note ? `<p class="muted" style="font-size:11.5px">${escapeHtml(info.note)}</p>` : ""}
+        ${info.filename ? `<div class="col" style="gap:3px;font-size:11.5px">
+          <div><span class="muted">اسم الملف:</span> <strong class="code-box">${escapeHtml(info.filename)}</strong></div>
+          ${info.showPath !== false ? `<div><span class="muted">مكان الحفظ:</span> <strong>مدير الملفات ← التنزيلات / Downloads</strong></div>` : ""}
+          <div class="row wrap" style="gap:12px">
+            <span><span class="muted">الحجم:</span> <strong class="tabular">${escapeHtml(formatFileSizeKb(info.sizeBytes || 0))}</strong></span>
+            <span><span class="muted">الوقت:</span> <strong class="tabular">${escapeHtml(nowTime)}</strong></span>
+          </div>
+        </div>` : ""}
+      `;
+      box.classList.remove("hidden");
+    }
     async function downloadSourceCode() {
-      const includeData = !!document.getElementById("src-include-data")?.checked;
-      const html = await buildEditableSourceHtml(includeData);
-      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-      const filename = includeData ? `sarfiyati-source-with-data.html` : `sarfiyati-source-code.html`;
-      await saveBlobToDevice(blob, filename, html);
-      showToast(includeData ? "تم تحميل كود البرنامج (مع بياناتك) 💻" : "تم تحميل كود البرنامج النظيف للتعديل 💻");
+      try {
+        const includeData = !!document.getElementById("src-include-data")?.checked;
+        const html = await buildEditableSourceHtml(includeData);
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const filename = includeData ? "sarfiyati-source-with-data.html" : "sarfiyati-source-code.html";
+        await saveBlobToDevice(blob, filename, html);
+        renderSourceExportStatus({
+          mode: "file",
+          title: "✅ تم حفظ كود البرنامج كملف جاهز",
+          statusLabel: "تم الحفظ كملف",
+          filename,
+          sizeBytes: blob.size,
+          note: includeData ? "يتضمن بياناتك الحالية ومضغوط في ملف HTML واحد." : "نسخة كود نظيفة بدون بياناتك الخاصة جاهزة للتعديل."
+        });
+        showToast(`تم حفظ «${filename}» (${formatFileSizeKb(blob.size)}) في التنزيلات 💻`);
+      } catch (err) {
+        renderSourceExportStatus({
+          isError: true,
+          title: "⚠️ تعذّر تحميل كود البرنامج",
+          statusLabel: "فشل التحميل",
+          note: "حاول مرة أخرى أو استخدم زر «📤 مشاركة ملف الكود»."
+        });
+        showToast("تعذّر تحميل ملف الكود — جرّب زر المشاركة 📤");
+      }
     }
     async function copySourceCode() {
-      const includeData = !!document.getElementById("src-include-data")?.checked;
-      const html = await buildEditableSourceHtml(includeData);
-      if (await copyTextToClipboard(html)) showToast("تم نسخ الكود الكامل للحافظة! 📋");
-      else downloadSourceCode();
+      try {
+        const includeData = !!document.getElementById("src-include-data")?.checked;
+        const html = await buildEditableSourceHtml(includeData);
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const filename = includeData ? "sarfiyati-source-with-data.html" : "sarfiyati-source-code.html";
+        const sizeLabel = formatFileSizeKb(blob.size);
+        const copied = await copyTextToClipboard(html);
+        if (copied) {
+          renderSourceExportStatus({
+            mode: "clipboard",
+            title: "📋 تم نسخ الكود الكامل للحافظة",
+            statusLabel: "نُسخ للحافظة",
+            filename,
+            sizeBytes: blob.size,
+            showPath: false,
+            note: "الكود جاهز الآن للصق المباشر في أي محرر كود."
+          });
+          showToast(`تم نسخ الكود الكامل للحافظة بنجاح (${sizeLabel})! 📋`);
+        } else {
+          await saveBlobToDevice(blob, filename, html);
+          renderSourceExportStatus({
+            mode: "file",
+            title: "💾 حجم الكود كبير على الحافظة — تم حفظه كملف جاهز",
+            statusLabel: "تم الحفظ كملف",
+            filename,
+            sizeBytes: blob.size,
+            note: `حجم الكود (${sizeLabel}) يتجاوز حد الحافظة على الجهاز، فتم حفظه تلقائياً كملف جاهز في التنزيلات.`
+          });
+          showToast(`حجم الكود (${sizeLabel}) كبير على الحافظة — تم حفظه كملف «${filename}» في التنزيلات 💾`);
+        }
+      } catch (err) {
+        renderSourceExportStatus({
+          isError: true,
+          title: "⚠️ تعذّر نسخ أو حفظ كود البرنامج",
+          statusLabel: "تعذّرت العملية",
+          note: "جرّب زر «📤 مشاركة ملف الكود» لإرساله مباشرة إلى Google Drive أو تليكرام."
+        });
+        showToast("تعذّر نسخ الكود — جرّب زر المشاركة 📤");
+      }
+    }
+    async function shareSourceCode() {
+      try {
+        const includeData = !!document.getElementById("src-include-data")?.checked;
+        const html = await buildEditableSourceHtml(includeData);
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const filename = includeData ? "sarfiyati-source-with-data.html" : "sarfiyati-source-code.html";
+        const sizeLabel = formatFileSizeKb(blob.size);
+        const shared = await shareBlobOrFallback(
+          blob,
+          filename,
+          includeData ? "كود تطبيق صرفياتي (مع البيانات)" : "كود تطبيق صرفياتي للتعديل",
+          `ملف HTML كامل لتطبيق صرفياتي (${sizeLabel})`
+        );
+        if (shared) {
+          renderSourceExportStatus({
+            mode: "file",
+            title: "📤 تم تجهيز ملف الكود للمشاركة",
+            statusLabel: "تمت المشاركة",
+            filename,
+            sizeBytes: blob.size,
+            showPath: false,
+            note: "يمكنك إرساله مباشرة إلى Google Drive أو تليكرام أو واتساب."
+          });
+          showToast(`تم فتح نافذة مشاركة «${filename}» (${sizeLabel}) 📤`);
+        } else {
+          renderSourceExportStatus({
+            mode: "file",
+            title: "💾 تم حفظ ملف الكود في التنزيلات",
+            statusLabel: "تم الحفظ كملف",
+            filename,
+            sizeBytes: blob.size,
+            note: "المتصفح لا يدعم المشاركة المباشرة للملفات، فتم حفظه مباشرة في التنزيلات."
+          });
+          showToast(`تم حفظ «${filename}» (${sizeLabel}) في التنزيلات 💾`);
+        }
+      } catch (err) {
+        renderSourceExportStatus({
+          isError: true,
+          title: "⚠️ تعذّرت مشاركة ملف الكود",
+          statusLabel: "فشل المشاركة",
+          note: "حاول استخدام زر «⬇️ تحميل الكود (.html)»."
+        });
+        showToast("تعذّرت مشاركة ملف الكود — جرّب التحميل المباشر");
+      }
     }
     function openCodeGuideModal() { openDialog("code-guide-modal"); }
 
